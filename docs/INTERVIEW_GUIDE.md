@@ -1,37 +1,47 @@
 # MediShield Cloud — Interview Walkthrough
 
-Use this as a concise technical walkthrough. Be precise about what is implemented versus planned.
+Use this guide to explain the project accurately. Distinguish code that exists today from the planned multi-cloud document-vault features.
 
 ## 60-second project explanation
 
-"MediShield Cloud is a full-stack project exploring secure healthcare-document workflows across AWS S3 and Azure Blob Storage. The frontend is built with React and Vite; the API uses Node.js and Express; MongoDB stores user and file metadata. Users authenticate with JWTs, and the API scopes file operations to the authenticated owner. Upload and delete workflows attempt operations across configured cloud providers, record provider outcomes, and create audit events. I also added GitHub Actions checks for backend syntax and the frontend production build."
+"MediShield Cloud is an early-stage project exploring secure document-management workflows and multi-cloud storage. The currently tracked backend is built with Node.js, Express and MongoDB. It includes user registration with bcrypt password hashing and a login endpoint that issues a JWT. The next development phase is to add protected routes, a React dashboard, document operations, and AWS S3/Azure Blob Storage integrations. I treat those as planned features rather than claiming they are already implemented."
 
-## Architecture explanation
+## Current backend flow
 
-1. React sends API requests to the Express backend.
-2. The user authenticates and receives a signed JWT.
-3. Authentication middleware validates the token on protected routes.
-4. MongoDB stores user, file metadata, and audit-event records.
-5. The storage service interacts with AWS S3 and Azure Blob Storage.
-6. The API records provider outcomes so a partial operation is not presented as a fully replicated success.
+1. Express receives a registration or login request.
+2. The backend connects to MongoDB using the configured `MONGO_URI`.
+3. During registration, bcryptjs hashes the password before the user record is saved.
+4. During login, bcryptjs compares the submitted password with the stored hash.
+5. On successful login, the backend issues a JWT.
 
-## Engineering decisions worth discussing
+## Current API
 
-- **Why two cloud providers?** To explore provider abstraction, multi-cloud operations, and partial-failure handling.
-- **Why store metadata separately?** The database provides searchable ownership and file status without treating object storage as the application database.
-- **Why SHA-256?** It provides a digest that can be compared against bytes retrieved from each provider. The current implementation stores a server-computed digest; independent read-back verification remains future work.
-- **How is access controlled?** JWT authentication identifies the caller, and file queries are scoped to that user's ID. This is owner-scoped authorization, not yet a complete workspace RBAC model.
-- **What happens if one provider fails?** The service returns provider-specific outcomes and marks the file as partial rather than claiming successful dual-provider storage.
+- `POST /register` — create a user record.
+- `POST /login` — verify credentials and issue a JWT.
+- `GET /` — basic server status response.
 
-## Honest limitations to disclose
+## Engineering decisions to discuss
 
-- No MFA, SSO, refresh-token rotation, or JWT revocation.
-- No independent cloud-object read-back verification.
-- No malware scanning.
-- Application audit events are not tamper-proof.
-- No formal DPDP compliance assessment or independent penetration test.
-- Encryption and private storage policies must be verified in the cloud account configuration; this repository does not enforce every provider-side setting.
+- **Why hash passwords?** The database should store a password hash rather than the original password. The current implementation uses bcryptjs.
+- **Why JWT?** A signed token is a common mechanism for representing an authenticated session in API-based applications. The current code issues a token, but protected-route validation still needs to be implemented.
+- **Why MongoDB?** The project uses a document database to persist user records through Mongoose.
+- **Why multi-cloud?** The project direction is to explore storage-provider abstraction, resilience and cloud portability. AWS/Azure integration is planned and should not be described as complete based on the current tracked backend.
 
-## Next improvements
+## Limitations to disclose
 
-RBAC with role/permission tests, integration tests for provider failure cases, independent digest verification, malware scanning, stronger authentication lifecycle controls, and deployment security hardening.
+- JWT signing secret is hard-coded and must be moved to environment configuration.
+- No JWT middleware or protected API routes yet.
+- No automated tests are configured.
+- No React frontend source is currently tracked as a normal directory in this repository.
+- No document upload, AWS S3/Azure Blob operations, audit trail, or integrity read-back verification is implemented in the inspected backend.
+- No formal DPDP assessment or independent penetration test has been performed.
+
+## Next development milestones
+
+1. Externalize and validate secrets.
+2. Add input validation and automated tests.
+3. Implement JWT middleware and authorization.
+4. Restore the frontend source and integrate it with the API.
+5. Add document metadata and storage workflows.
+6. Implement AWS S3 and Azure Blob Storage adapters.
+7. Add provider read-back verification and application audit events.
