@@ -1,90 +1,140 @@
-# MediShield Cloud
+# MediShield Cloud — Secure Multi-Cloud Document Vault
 
-**Secure multi-cloud healthcare document protection | React · Node.js · MongoDB · AWS · Azure**
+<p align="center">
+  <strong>Protect, organize and track documents across cloud storage providers.</strong><br/>
+  A full-stack document management prototype built with React, Node.js, MongoDB, AWS S3 and Azure Blob Storage.
+</p>
 
-[![Build and validate](https://github.com/KALEEKA-T/MediShield-Cloud/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KALEEKA-T/MediShield-Cloud/actions/workflows/ci.yml)
-[![Node.js](https://img.shields.io/badge/Node.js-20+-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
-[![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=111)](https://react.dev/)
-[![License](https://img.shields.io/badge/License-Educational-lightgrey)](#project-scope)
+<p align="center">
+  <a href="https://github.com/KALEEKA-T/MediShield-Cloud/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/KALEEKA-T/MediShield-Cloud/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <img alt="Node.js" src="https://img.shields.io/badge/Node.js-20%2B-339933?logo=node.js&logoColor=white">
+  <img alt="React" src="https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=111">
+  <img alt="MongoDB" src="https://img.shields.io/badge/MongoDB-Mongoose-47A248?logo=mongodb&logoColor=white">
+  <img alt="Cloud" src="https://img.shields.io/badge/Cloud-AWS%20%7C%20Azure-232F3E?logo=icloud&logoColor=white">
+</p>
 
-MediShield Cloud is a full-stack engineering project focused on secure document workflows and multi-cloud storage orchestration. It brings together a React dashboard, a Node.js/Express API, MongoDB metadata, and storage integrations for AWS S3 and Microsoft Azure Blob Storage.
+<p align="center">
+  <a href="#features"><strong>Explore Features</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#getting-started">Run Locally</a>
+  &nbsp;·&nbsp;
+  <a href="docs/INTERVIEW_GUIDE.md">Interview Guide</a>
+  &nbsp;·&nbsp;
+  <a href="docs/SECURITY.md">Security Notes</a>
+</p>
 
-> **Portfolio / safety notice:** This is an educational prototype, not a certified healthcare product. It has not undergone a formal DPDP compliance assessment or independent penetration test. Use synthetic test files only. Do not upload real patient records or sensitive personal data.
+---
 
-## Why this project
+## Overview
 
-Healthcare documents need controlled access, reliable storage workflows, and traceable operations. This project explores those engineering concerns through:
-- Authenticated API access and password hashing.
-- User-owned document records and authorization checks.
-- Dual-provider upload and delete workflows.
-- SHA-256 integrity metadata.
-- Partial-failure reporting and application audit events.
-- A dashboard for document and audit visibility.
-- Automated repository checks through GitHub Actions.
+MediShield Cloud is a full-stack project that explores secure document workflows and multi-cloud storage orchestration. Users can register and sign in, upload supported documents, view their stored-file records, delete owned files, and review application audit events.
 
-## Architecture
+The application combines a React dashboard with a Node.js/Express API, MongoDB metadata storage, and integrations for Amazon S3 and Microsoft Azure Blob Storage. The backend reports provider-specific outcomes so a partial cloud operation is not presented as a complete success.
+
+> **Important scope notice:** This is an educational prototype, not a certified healthcare product. It has not undergone a formal DPDP compliance assessment, independent penetration test, or production security review. Use synthetic test files only. Do not upload real patient records or sensitive personal data.
+
+## Features
+
+| Area | Current capability |
+|---|---|
+| **Authentication** | Account registration, bcrypt password hashing and JWT-based sign-in |
+| **Document vault** | Upload, list and delete supported documents |
+| **Multi-cloud storage** | Storage operations for configured AWS S3 and Azure Blob Storage providers |
+| **Operation status** | Provider-level success and partial-failure reporting |
+| **Integrity metadata** | Server-computed SHA-256 digest stored with document metadata |
+| **Access control** | File operations scoped to the authenticated user |
+| **Audit trail** | Application-level events for storage actions |
+| **Dashboard** | React interface for document status and recent audit activity |
+
+## Application Architecture
 
 ```mermaid
-flowchart LR
-  U[User] --> W[React + Vite dashboard]
-  W -->|JWT bearer token| API[Node.js + Express API]
-  API --> AUTH[Authentication middleware]
-  API --> DB[(MongoDB)]
-  API --> S3[(AWS S3)]
-  API --> AZ[(Azure Blob Storage)]
-  API --> AUD[Audit events]
-  AUD --> DB
+flowchart TD
+    USER[User] --> UI[React + Vite Dashboard]
+    UI -->|REST API + JWT| API[Node.js + Express]
+    API --> AUTH[JWT Authentication]
+    AUTH --> ROUTES[Protected API Routes]
+    ROUTES --> DB[(MongoDB)]
+    ROUTES --> STORAGE[Storage Service]
+    STORAGE --> S3[Amazon S3]
+    STORAGE --> AZ[Azure Blob Storage]
+    ROUTES --> AUDIT[Audit Event Service]
+    AUDIT --> DB
 ```
 
-### Technology stack
+### Request flow
 
-| Area | Technologies |
+1. A user registers or signs in through the React interface.
+2. The API hashes passwords for registration and issues a signed JWT after successful login.
+3. The frontend sends the JWT as a bearer token for protected requests.
+4. The API checks ownership before returning, changing or deleting a user's file records.
+5. The storage service attempts the requested operation against the configured cloud providers.
+6. Provider outcomes and application audit events are recorded for the dashboard.
+
+## Technology Stack
+
+| Layer | Technologies |
 |---|---|
 | Frontend | React 18, JavaScript, Vite, CSS |
-| Backend | Node.js, Express.js, REST APIs |
+| Backend | Node.js 20+, Express.js, REST APIs |
 | Database | MongoDB, Mongoose |
-| Cloud | AWS S3, Microsoft Azure Blob Storage |
-| Security | JWT, bcrypt password hashing, owner-scoped authorization, SHA-256 metadata |
+| Cloud storage | AWS S3 SDK, Azure Blob Storage SDK |
+| Security | JWT, bcrypt, owner-scoped authorization, SHA-256 metadata |
 | Engineering | Git, GitHub Actions, environment-based configuration |
 
-## Key engineering workflows
+## Key Workflows
 
 ### 1. Authentication
-- Account registration with password hashing.
-- Login issues a signed JWT.
-- Protected routes validate bearer tokens.
-- Password and authentication endpoints have basic input validation and rate limiting.
 
-### 2. Multi-cloud document storage
-- Accepts PDF, PNG, JPEG, and TXT uploads up to 20 MB.
-- Generates object keys on the server.
-- Attempts storage in configured AWS S3 and Azure Blob providers.
-- Records which providers succeeded and surfaces partial failures.
-- Stores a server-computed SHA-256 digest with document metadata.
+- Register an account with a hashed password.
+- Authenticate with email and password.
+- Receive a signed JWT for protected API requests.
+- Use authentication middleware to validate protected requests.
 
-### 3. Authorization and auditability
-- File list, upload, and delete operations are scoped to the authenticated owner.
-- Storage actions create application-level audit events.
-- The dashboard surfaces document status and recent events.
+### 2. Multi-cloud document operations
 
-**Integrity note:** Storing a SHA-256 digest as metadata is not, by itself, proof that two cloud copies contain identical bytes. Independent download-and-hash verification is a required next step.
+- Upload supported PDF, PNG, JPEG and TXT files (up to the configured 20 MB limit).
+- Generate object keys on the server.
+- Attempt uploads to configured S3 and Azure Blob Storage providers.
+- Report provider-specific outcomes, including partial failures.
+- Delete the user's file record and corresponding configured provider objects.
 
-## Run locally
+### 3. Integrity metadata and audit events
+
+- Compute a SHA-256 digest for uploaded content.
+- Store the digest with document metadata.
+- Record application-level events for storage operations.
+- Display recent audit activity in the dashboard.
+
+**Integrity limitation:** Saving a SHA-256 digest in MongoDB does not independently prove that the bytes stored by both cloud providers match. A future verification workflow should download each provider object and compare its computed digest with the original.
+
+## Getting Started
 
 ### Prerequisites
-- Node.js 20 or newer
-- MongoDB instance
-- AWS S3 bucket and/or Azure Blob Storage container for provider integration tests
 
-### 1. Configure the backend
+- Node.js 20 or newer
+- npm
+- A MongoDB instance
+- AWS S3 and/or Azure Blob Storage resources if you want to exercise cloud-provider operations
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/KALEEKA-T/MediShield-Cloud.git
+cd MediShield-Cloud
+```
+
+### 2. Configure the backend
+
+Copy the example environment file:
 
 ```bash
 cp .env.example backend/.env
 ```
 
-Set the required MongoDB URI and a unique JWT secret of at least 32 characters. Add cloud credentials only in your local environment; never commit `backend/.env`.
+Configure the MongoDB connection and a unique JWT secret of at least 32 characters. Add cloud-provider credentials only to your local environment. Never commit `backend/.env` or paste cloud secrets into source files.
 
-### 2. Start the API
+### 3. Install and run the backend
 
 ```bash
 cd backend
@@ -94,9 +144,9 @@ npm run dev
 
 The API defaults to `http://localhost:5000`.
 
-### 3. Start the frontend
+### 4. Install and run the frontend
 
-In a second terminal:
+Open a second terminal from the repository root:
 
 ```bash
 cd frontend
@@ -104,47 +154,99 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`. Vite proxies `/api` requests to the backend.
+Open `http://localhost:5173`. The Vite development server proxies `/api` requests to the backend.
 
-### 4. Validate the code
+## API Reference
 
-```bash
-# Backend JavaScript syntax checks
-cd backend && npm run check
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/health` | API health check |
+| `POST` | `/api/auth/register` | Create an account |
+| `POST` | `/api/auth/login` | Authenticate and receive a JWT |
+| `GET` | `/api/auth/me` | Get the authenticated account |
+| `GET` | `/api/files` | List the authenticated user's files |
+| `POST` | `/api/files` | Upload a document |
+| `DELETE` | `/api/files/:id` | Delete an owned document |
+| `GET` | `/api/audit` | Get recent audit events for the account |
 
-# Frontend production build
-cd frontend && npm install && npm run build
+Protected endpoints require:
+
+```http
+Authorization: Bearer <token>
 ```
 
-GitHub Actions runs the backend syntax checks and frontend production build on pushes and pull requests to `main`.
+## Validation and CI
 
-## API overview
+Run the backend syntax checks:
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | `/api/health` | API health |
-| POST | `/api/auth/register` | Register an account |
-| POST | `/api/auth/login` | Authenticate and receive a JWT |
-| GET | `/api/auth/me` | Retrieve the authenticated account |
-| GET | `/api/files` | List the authenticated user's files |
-| POST | `/api/files` | Upload a supported document |
-| DELETE | `/api/files/:id` | Delete an owned document from configured providers |
-| GET | `/api/audit` | Retrieve the latest 100 audit events for the account |
+```bash
+cd backend
+npm run check
+```
 
-Protected endpoints require `Authorization: Bearer <token>`.
+Build the frontend:
 
-## Security scope and next engineering milestones
+```bash
+cd frontend
+npm install
+npm run build
+```
 
-Implemented controls and known limitations are documented in [Security Notes](docs/SECURITY.md). Current owner-scoped authorization should not be described as a full role-based access-control (RBAC) system.
+The repository's GitHub Actions workflow is configured to run backend syntax checks and a frontend production build on pushes and pull requests to `main`. Check the Actions tab for the latest run result.
 
-Prioritized next steps:
-1. Add explicit workspace roles and permission tests (RBAC).
-2. Add independent AWS/Azure read-back verification against the SHA-256 digest.
-3. Add automated API integration tests and provider-mocked failure tests.
-4. Add malware scanning, MFA, token revocation/rotation, and stronger audit integrity.
-5. Enforce and verify encryption, private bucket/container policies, and least-privilege cloud IAM.
-6. Complete threat modelling, vulnerability assessment, and independent security review.
+## Repository Structure
 
-## Project scope
+```text
+MediShield-Cloud/
+├── .github/
+│   └── workflows/       # GitHub Actions CI workflow
+├── backend/
+│   ├── config/          # Database and service configuration
+│   ├── middleware/      # Authentication and request middleware
+│   ├── models/          # User, file and audit data models
+│   ├── routes/          # Authentication, file and audit endpoints
+│   ├── services/        # Cloud storage and application services
+│   └── server.js        # Express application entry point
+├── docs/
+│   ├── INTERVIEW_GUIDE.md
+│   └── SECURITY.md
+├── frontend/            # React + Vite application
+├── .env.example
+├── .gitignore
+└── README.md
+```
 
-This repository is presented as a learning and portfolio project. No claim of production readiness, legal compliance, or independently verified cloud availability is made.
+## Security Scope and Known Limitations
+
+The current implementation provides JWT authentication, password hashing, owner-scoped file access, and application-level audit events. These controls are a foundation for further development, not a claim of complete healthcare-grade security.
+
+Current limitations include:
+
+- No complete workspace-based RBAC model.
+- No MFA, SSO, refresh-token rotation or JWT revocation.
+- No malware scanning for uploaded files.
+- No independent cloud-object read-back and digest verification.
+- Application audit events are not tamper-proof.
+- Cloud encryption, private bucket/container access and least-privilege IAM settings require explicit configuration and verification in the cloud accounts.
+- No formal DPDP assessment or independent penetration test.
+
+See [Security Notes](docs/SECURITY.md) for the implemented controls and limitations.
+
+## Roadmap
+
+- [ ] Implement workspace roles and permission-based authorization (RBAC).
+- [ ] Add automated backend API and authorization tests.
+- [ ] Add provider-mocked tests for cloud success and partial-failure scenarios.
+- [ ] Verify uploaded objects by reading them back from each cloud provider and comparing SHA-256 digests.
+- [ ] Add malware scanning and stronger authentication lifecycle controls.
+- [ ] Add deployment hardening and cloud configuration verification.
+- [ ] Capture genuine application screenshots and add a visual walkthrough.
+
+## Documentation
+
+- [Interview Guide](docs/INTERVIEW_GUIDE.md) — project explanation, architecture and engineering trade-offs.
+- [Security Notes](docs/SECURITY.md) — implemented controls, limitations and security follow-ups.
+
+## Project Scope
+
+MediShield Cloud is maintained as an educational software engineering project. It is not intended for production healthcare workloads and makes no claim of DPDP certification, legal compliance, or independently verified cloud availability.
