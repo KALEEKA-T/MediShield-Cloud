@@ -145,40 +145,6 @@ Prioritized next steps:
 5. Enforce and verify encryption, private bucket/container policies, and least-privilege cloud IAM.
 6. Complete threat modelling, vulnerability assessment, and independent security review.
 
-## Other cybersecurity projects
-
-These projects are also part of my software engineering and cybersecurity portfolio. Their source code should be linked from their own repositories when published; they are not implemented inside this MediShield repository.
-
-**HoneyTrap — Distributed Honeypot Platform for Threat Intelligence**
-- Stack: Docker, GCP, Linux, Python, SSH, networking, threat intelligence, log analysis.
-- Resume-reported results: monitored 10+ concurrent attack sessions; threat-intelligence pipeline reported 80% detection accuracy and 70% precision; automated log aggregation and alerting reduced forensic investigation effort by 60%.
-
-**Log Analysis Engine for Anomaly Detection**
-- Stack: Python, regular expressions, log analysis, SIEM, threat detection, data processing.
-- Resume-reported results: processed 100+ security logs and achieved approximately 90% detection in the project's rule-based evaluation; generated SIEM-compatible alerts.
-
-## Technical profile
-
-- **Programming:** Python, C, C++
-- **Computer science:** Data structures and algorithms, OOP, debugging, algorithm analysis, system design fundamentals
-- **Cybersecurity:** Nmap, Burp Suite, Metasploit, Cowrie honeypot, threat detection, secure coding
-- **Cloud and engineering:** AWS, Microsoft Azure, GCP, Docker, CI/CD, distributed systems
-- **Tools:** Git, GitHub, VS Code, Jupyter Notebook, Cisco Packet Tracer
-
-## Certifications and leadership
-
-- Microsoft Certified: Security, Compliance, and Identity Fundamentals (SC-900)
-- Oracle Cloud Infrastructure Networking Professional
-- NPTEL — Introduction to Machine Learning
-- CyberPeace Foundation — First Responders Training
-- Deputy Chief, Hack Club, Alliance University — organized cybersecurity workshops, coding events, and technical sessions for 100+ students; mentored peers in data structures, secure coding, and CTF activities.
-
 ## Project scope
-
-**Author:** Kaleeka Tiwari  
-**Education:** B.Tech, Computer Science Engineering (Cyber Security), Alliance University  
-**Expected graduation:** May 2027  
-**GitHub:** [KALEEKA-T](https://github.com/KALEEKA-T)  
-**LinkedIn:** [kaleeka-tiwari](https://www.linkedin.com/in/kaleeka-tiwari-206933300)
 
 This repository is presented as a learning and portfolio project. No claim of production readiness, legal compliance, or independently verified cloud availability is made.
