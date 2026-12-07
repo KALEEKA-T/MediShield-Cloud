@@ -1,37 +1,35 @@
 # Security Notes
 
-## Implemented in this repository
-- Passwords are hashed with bcrypt before storage.
-- Protected API routes validate signed JWTs with an explicit HS256 algorithm.
-- Authentication input receives basic validation and rate limiting.
-- Uploads are restricted by file size and MIME allow-list.
-- Object keys are generated server-side.
-- File metadata queries are scoped to the authenticated owner.
-- SHA-256 is calculated server-side and stored with metadata.
-- Storage operations create application-level audit events.
-- Provider outcomes are surfaced, including partial failures.
-- Secrets are read from environment variables and ignored by Git.
+## Current implementation verified in source
 
-## Important distinction
-Owner-scoped authorization is implemented; a full workspace role-based access-control (RBAC) model is not currently implemented in this repository. The stored SHA-256 metadata is not independent proof of replication integrity. The application also does not enforce all cloud-side encryption, private-access, or least-privilege policies; configure and verify these directly in AWS and Azure.
+- Registration hashes the submitted password with bcryptjs before saving the user.
+- Login compares the submitted password with the stored bcrypt hash.
+- Login issues a signed JWT.
+- MongoDB is used to persist user records.
 
-## Required before production use
-- HTTPS/TLS, a secrets manager, credential rotation, and least-privilege provider identities.
-- Private S3 bucket and Azure container with public access disabled.
-- Explicit encryption-at-rest configuration and verification.
-- Restrictive CORS, security headers, rate limits, and log redaction.
-- MongoDB authentication, network restrictions, backups, and retention policy.
-- Malware scanning and content-disarm controls for uploaded documents.
-- MFA, token revocation/rotation, and account recovery controls.
-- Tamper-resistant audit storage, monitoring, and alerting.
-- Independent security review, penetration testing, incident response, and access reviews.
+## Important security gaps
 
-## Known limitations
-- No MFA, enterprise SSO, refresh-token rotation, or JWT revocation.
-- Application audit records are not tamper-proof.
-- No formal DPDP compliance assessment or certification.
-- No independent provider read-back verification of stored bytes.
-- No malware scanning.
-- No independent penetration test has been performed.
+- The JWT signing secret is hard-coded in `backend/server.js`. Move it to an environment variable, require a strong value, and rotate any secret that may have been used outside local testing.
+- The current API does not implement JWT authentication middleware or protected routes.
+- The current user schema does not define a unique email constraint.
+- Request validation, consistent HTTP status codes, and safe error handling need improvement.
+- No rate limiting, security headers, or restrictive CORS policy are configured in the inspected server.
+- No document upload, cloud storage, owner-scoped document authorization, audit logging, or integrity verification is implemented in the inspected backend source.
+- No automated security or API test suite is configured.
 
-Use synthetic documents and test accounts only. Never upload real health information or credentials.
+## Before extending the project
+
+1. Store secrets in environment variables or a secrets manager; never commit credentials.
+2. Validate required environment variables at startup.
+3. Add request schema validation and safe, consistent error responses.
+4. Add JWT middleware with explicit algorithm, issuer, audience, and expiry validation.
+5. Add authorization checks to every user- and document-specific route.
+6. Add rate limiting, security headers, restrictive CORS, and log redaction.
+7. Add automated authentication, authorization, and negative-path tests.
+8. If cloud storage is added, use least-privilege provider identities, private buckets/containers, and explicitly configured encryption.
+9. If document handling is added, implement file-type validation, size limits, malware scanning, and independent integrity verification.
+10. Conduct threat modelling and an independent security review before any production use.
+
+## Healthcare and privacy scope
+
+This repository has not undergone a formal DPDP compliance assessment or independent penetration test. It is not a certified healthcare product. Use synthetic test accounts and data only; never upload real health information or production credentials.
