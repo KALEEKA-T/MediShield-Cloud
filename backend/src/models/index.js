@@ -1,0 +1,5 @@
+const mongoose=require("mongoose");
+const User=mongoose.model("User",new mongoose.Schema({name:{type:String,required:true,trim:true,maxlength:80},email:{type:String,required:true,unique:true,lowercase:true,trim:true},passwordHash:{type:String,required:true,select:false}},{timestamps:true}));
+const File=mongoose.model("File",new mongoose.Schema({owner:{type:mongoose.Schema.Types.ObjectId,ref:"User",required:true,index:true},originalName:{type:String,required:true},objectKey:{type:String,required:true,unique:true},mimeType:{type:String,required:true},size:{type:Number,required:true},sha256:{type:String,required:true},providers:{type:[String],default:[]},status:{type:String,enum:["replicated","partial","failed"],required:true}},{timestamps:true}));
+const Audit=mongoose.model("AuditEvent",new mongoose.Schema({actor:{type:mongoose.Schema.Types.ObjectId,ref:"User",required:true,index:true},action:{type:String,required:true},resourceId:String,outcome:{type:String,enum:["success","partial","failure"],required:true},details:{type:mongoose.Schema.Types.Mixed,default:{}}},{timestamps:true}));
+module.exports={User,File,Audit};
