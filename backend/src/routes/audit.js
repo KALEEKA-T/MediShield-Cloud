@@ -1,1 +1,0 @@
-const r=require("express").Router(),auth=require("../middleware/auth"),{Audit}=require("../models");r.get("/",auth,async(q,s,n)=>{try{s.json({events:await Audit.find({actor:q.user.sub}).sort({createdAt:-1}).limit(100)})}catch(e){n(e)}});module.exports=r;
