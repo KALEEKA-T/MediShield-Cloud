@@ -56,7 +56,7 @@ async function azureRequest(env,method,key,body,contentType="application/octet-s
  const headers={"x-ms-date":date,"x-ms-version":version};
  if(method==="PUT"){headers["x-ms-blob-type"]="BlockBlob";headers["content-type"]=contentType;headers["content-length"]=length;}
  const canonicalHeaders=Object.keys(headers).filter(k=>k.startsWith("x-ms-")).sort().map(k=>k.toLowerCase()+":"+headers[k].trim()+"\n").join("");
- const stringToSign=[method,"","","",length,"",method==="PUT"?contentType:"","","","","","",canonicalHeaders+azureCanonicalResource(account,container,key)].join("\n");
+ const stringToSign=[method,"","",length,"",method==="PUT"?contentType:"","","","","","","",canonicalHeaders+azureCanonicalResource(account,container,key)].join("\n");
  const keyBytes=Uint8Array.from(atob(env.AZURE_STORAGE_KEY),c=>c.charCodeAt(0));
  const signature=btoa(String.fromCharCode(...await hmac(await importHmac(keyBytes),stringToSign)));
  headers.authorization="SharedKey "+account+":"+signature;
