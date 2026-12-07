@@ -24,6 +24,21 @@
 
 ---
 
+## Live Demo
+
+<details>
+<summary><strong>Open the deployed application</strong></summary>
+
+**Live website:** https://medishield-cloud.floot.app
+
+The application is hosted on Floot. The deployment status was checked on 7 December 2026. The deployed app and the GitHub source are maintained separately; changes pushed to GitHub do not automatically update the live deployment.
+
+</details>
+
+## Screenshots
+
+Application screenshots are not yet available in this repository. The screenshots shared during this update show the GitHub repository and commit history, not the running application. A genuine dashboard/login screenshot gallery will be added after capturing the deployed UI.
+
 ## Overview
 
 MediShield Cloud is an early-stage software project exploring secure document-management workflows and the design considerations involved in multi-cloud storage. The current tracked backend contains a basic Express server, a MongoDB user model, password hashing with bcrypt, and registration/login endpoints that issue a JWT.
