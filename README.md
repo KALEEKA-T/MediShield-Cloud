@@ -1,78 +1,78 @@
 # MediShield Cloud
 
-A Cloudflare-native educational prototype for account registration and authentication, built with React, Cloudflare Workers and Cloudflare D1.
-
-<p align="center">
-  <img alt="React" src="https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=111">
-  <img alt="Cloudflare Workers" src="https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white">
-  <img alt="Cloudflare D1" src="https://img.shields.io/badge/Database-D1-orange">
-  <img alt="Status" src="https://img.shields.io/badge/Status-Educational%20prototype-orange">
-</p>
+A Cloudflare-hosted educational prototype for secure identity and multi-cloud document workflows. The current implementation includes account registration/sign-in, a Cloud Vault UI, D1 metadata/audit storage, and server-side dual-provider object-storage adapters for AWS S3 and Azure Blob Storage.
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-  U[Browser] --> P[Cloudflare Worker Static Assets]
-  P --> W[Cloudflare Worker API]
-  W --> D[(Cloudflare D1)]
-  W --> A[Web Crypto: PBKDF2 + HMAC JWT]
+  U[Browser] --> W[Cloudflare Worker + React assets]
+  W --> D[(Cloudflare D1: users, documents, audit)]
+  W --> S3[(Amazon S3)]
+  W --> AZ[(Azure Blob Storage)]
+  W --> A[Authenticated API + audit events]
 ```
 
-The Worker serves the built React application and the `/api/*` endpoints from one origin.
+## Implemented routes
 
-## Implemented in this branch
+- `GET /api/health`
+- `POST /api/register`, `POST /api/login`, authenticated `GET /api/me`
+- `GET /api/storage/status`
+- `GET /api/files`
+- `POST /api/files/upload` — dual write to S3 and Azure, 20 MB maximum, PDF/PNG/JPG/TXT
+- `GET /api/files/:id/download` — tries S3 first, then Azure
+- `DELETE /api/files/:id` — deletes from both providers and retains partial state when one provider fails
+- `GET /api/audit`
 
-- Responsive React sign-in and registration interface.
-- Worker endpoints: `GET /api/health`, `POST /api/register`, `POST /api/login`, and authenticated `GET /api/me`.
-- D1 user table with unique email addresses.
-- Salted PBKDF2-SHA-256 password derivation using Web Crypto.
-- HMAC-SHA-256 signed JWTs with one-hour expiry.
-- Basic request validation and JSON errors.
-- GitHub Actions workflow to build and, when Cloudflare secrets are configured, deploy.
+Every file query is scoped to the authenticated user. Document metadata and audit events are stored in D1. Provider credentials stay in Worker secrets; never put them in frontend code or commit them.
 
-## Free-tier target and limits
+## Required Cloudflare Worker secrets
 
-Cloudflare Workers Free currently includes up to 100,000 requests per day and a 10 ms CPU-time limit per invocation. D1 Free includes 10 databases and 500 MB maximum size per database; daily read/write quotas also apply. These are service limits, not an uptime SLA. Review the official [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) and [D1 limits](https://developers.cloudflare.com/d1/platform/limits/).
+Already configured:
+- `JWT_SECRET`
 
-The target recurring hosting cost is ₹0 using Cloudflare's free allowances. Custom domains, usage beyond free quotas, or paid features can incur charges. No 24/7 availability guarantee is implied.
+Add these when the storage accounts are ready:
+- `AWS_ACCESS_KEY_ID`
+- `AWS_SECRET_ACCESS_KEY`
+- `AWS_REGION` (the earlier project configuration used `ap-south-2`)
+- `AWS_S3_BUCKET`
+- `AZURE_STORAGE_ACCOUNT`
+- `AZURE_STORAGE_KEY`
+- `AZURE_STORAGE_CONTAINER`
 
-## Deploy from GitHub
+The AWS identity should be limited to the one bucket and required object actions (PutObject, GetObject, DeleteObject). Azure should use a dedicated storage account/container credential with least privilege. Do not use root/admin cloud credentials. Do not send keys in chat.
 
-1. Install Node.js 20+ and Wrangler: `npm install --global wrangler`.
-2. Authenticate: `wrangler login`.
-3. Create D1: `wrangler d1 create medishield-db`.
-4. Put the returned database ID into `wrangler.toml`, replacing `REPLACE_WITH_D1_DATABASE_ID`.
-5. Apply schema: `wrangler d1 migrations apply medishield-db --remote`.
-6. Set a random JWT secret: `openssl rand -base64 48`, then `wrangler secret put JWT_SECRET`.
-7. Build and deploy: `cd frontend && npm install && npm run build && cd .. && wrangler deploy`.
+## Database
 
-For GitHub Actions deployment, add repository Actions secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The D1 ID and Worker secret must also be configured in Cloudflare. Pull requests build only; pushes deploy only when credentials are present.
+The new migration `0002_documents_and_audit.sql` creates document metadata and per-user audit tables. GitHub Actions applies pending D1 migrations remotely before deploying the Worker.
 
-## Database migration note
+## Deployment
 
-The former backend used MongoDB/Mongoose and bcryptjs. This branch defines a new D1 schema; it does not connect to or copy data from your private MongoDB instance. Existing bcrypt password hashes are not compatible with the new PBKDF2 format. Existing users must re-register or use a separately designed password-reset/import process. No existing account data is claimed to have been migrated.
+GitHub Actions builds the React app, applies D1 migrations, and deploys the Worker on pushes to `main`. Repository Actions secrets required:
+- `CLOUDFLARE_API_TOKEN`
+- `CLOUDFLARE_ACCOUNT_ID`
 
-## Current limitations
+Worker secrets for storage are configured separately in Cloudflare. A successful code deployment does not mean AWS/Azure credentials are configured or that live replication has been verified.
 
-- D1 currently stores user accounts only.
-- Document vault, upload/download/delete, audit trail, and AWS/Azure adapters are not implemented in this Cloudflare version.
-- The frontend stores bearer tokens in sessionStorage; hardened production session handling is still required.
-- Rate limiting, email verification, password reset, MFA, automated API tests, and independent security review remain outstanding.
-- Educational prototype only; no DPDP compliance or production-readiness claim. Use synthetic data only.
+## Current functional scope and limitations
 
-## Local development
-
-Run `cd frontend && npm install && npm run dev` for frontend iteration. For API testing, use `wrangler dev` after creating a local D1 database and applying migrations.
+- Login, registration and authenticated dashboard.
+- Cloud Vault UI, document listing, upload, download, delete, replication status and audit events.
+- Patients, Access Requests, Consent and Privacy Requests are visible as planned workspace modules but their data workflows are not implemented yet.
+- Dual-provider upload requires both AWS and Azure credentials. A partial provider result is recorded as partial; successful dual write is labelled replicated.
+- Existing MongoDB users/documents are not migrated. Existing users created in the old MongoDB system must register again.
+- Use only synthetic test files. This is an educational prototype, not a certified healthcare product, not DPDP-certified and not approved for real patient information.
+- No formal security review, malware scanning, MFA, email verification, account recovery, or production session hardening has been completed.
+- The 20 MB Worker-proxied upload path is intended for prototype testing; measure runtime limits and provider behaviour before production use.
 
 ## Repository layout
 
 ```text
-frontend/        React + Vite application
-worker/          Cloudflare Worker API
+frontend/        React + Vite dashboard
+worker/          Cloudflare Worker API and AWS/Azure adapters
 migrations/      D1 SQL migrations
 wrangler.toml    Worker and D1 configuration
-.github/         CI and optional deployment workflow
-backend/         Legacy Express/MongoDB reference (not deployed)
-docs/            Security and interview documentation
+.github/         CI and deployment workflow
+backend/         Legacy Express/MongoDB reference; not deployed
+docs/            Security and project documentation
 ```

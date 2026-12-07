@@ -1,27 +1,29 @@
 # Security Notes
 
-## Cloudflare implementation in this branch
+## Current controls
 
-- Registration validates input and stores salted PBKDF2-SHA-256 password hashes using Web Crypto.
-- Login verifies the hash and issues an HMAC-SHA-256 JWT with a one-hour expiry.
-- D1 enforces unique email addresses.
-- `/api/me` validates JWT signature, issuer and expiry.
-- The JWT signing secret must be set as a Worker secret named `JWT_SECRET`.
+- Registration stores salted PBKDF2-SHA-256 password hashes using Web Crypto.
+- Login issues HMAC-SHA-256 JWTs with a one-hour expiry.
+- D1 enforces unique emails and stores user-owned document metadata.
+- All document and audit API routes require a valid bearer token and scope records by user ID.
+- AWS and Azure credentials are read only from Cloudflare Worker secrets.
+- S3 uploads request server-side encryption (SSE-S3); Azure Blob Storage applies its platform-managed encryption at rest.
+- Download prefers AWS and falls back to Azure when the first provider is unavailable.
+- Delete attempts both providers, records per-provider outcomes and keeps a partial record if deletion is incomplete.
 
-## Limitations and hardening required
+## Required deployment secrets
 
-- The frontend stores bearer tokens in sessionStorage. Prefer HttpOnly, Secure, SameSite cookies with CSRF protection for hardened browser sessions.
-- Add rate limiting and abuse protection to registration and login.
-- Add email verification, password reset, MFA and account recovery.
-- Add automated tests for authentication, invalid tokens, duplicate emails and authorization failures.
-- Do not add document routes until ownership checks, upload validation, malware scanning and audit logging exist.
-- No formal threat model, independent penetration test or compliance assessment has been completed.
-- Workers Free has a 10 ms CPU limit per invocation; measure password-hashing latency in the deployed runtime.
+`JWT_SECRET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `AWS_S3_BUCKET`, `AZURE_STORAGE_ACCOUNT`, `AZURE_STORAGE_KEY`, `AZURE_STORAGE_CONTAINER`.
 
-## Legacy backend
+Use dedicated least-privilege identities scoped to the target bucket/container. Never commit credentials, put them in frontend variables, or share them in chat.
 
-The `backend/` directory contains the previous Express/MongoDB implementation for reference. It uses a hard-coded JWT secret and must not be deployed. The Cloudflare Worker in `worker/index.js` is the intended API entry point.
+## Important limitations
 
-## Privacy and healthcare scope
-
-Educational prototype only, not a certified healthcare product. No DPDP compliance or production-readiness claim is made. Use synthetic accounts and data only; never upload real patient or health information.
+- Browser bearer tokens are stored in sessionStorage; prefer HttpOnly, Secure, SameSite cookies with CSRF protection for a hardened production session.
+- Add rate limiting, MFA, email verification, password reset and account recovery.
+- Upload type/size checks are basic; add malware scanning, content inspection, quotas and abuse controls.
+- The API currently proxies file bytes through a Worker and should be load-tested under the selected Workers plan.
+- Provider adapter behaviour and replication recovery must be integration-tested against real AWS and Azure resources before relying on it.
+- The Patients, Access Requests, Consent and Privacy Requests screens are not yet backed by persistent workflows.
+- No formal threat model, independent penetration test, legal review or compliance assessment has been completed.
+- Educational prototype only. No DPDP compliance or production-readiness claim. Never upload real patient or health information.
