@@ -1,169 +1,78 @@
-# MediShield Cloud — Secure Document Workflow Prototype
+# MediShield Cloud
 
-<p align="center">
-  <strong>A responsive React interface connected to a Node.js authentication API.</strong><br/>
-  React · Vite · Express · MongoDB · bcryptjs · JWT
-</p>
+A Cloudflare-native educational prototype for account registration and authentication, built with React, Cloudflare Workers and Cloudflare D1.
 
 <p align="center">
   <img alt="React" src="https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=111">
-  <img alt="Vite" src="https://img.shields.io/badge/Vite-5-646CFF?logo=vite&logoColor=white">
-  <img alt="Node.js" src="https://img.shields.io/badge/Node.js-20%2B-339933?logo=node.js&logoColor=white">
+  <img alt="Cloudflare Workers" src="https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white">
+  <img alt="Cloudflare D1" src="https://img.shields.io/badge/Database-D1-orange">
   <img alt="Status" src="https://img.shields.io/badge/Status-Educational%20prototype-orange">
 </p>
-
-<p align="center">
-  <a href="#features">Features</a> ·
-  <a href="#run-locally">Run locally</a> ·
-  <a href="docs/INTERVIEW_GUIDE.md">Interview guide</a> ·
-  <a href="docs/SECURITY.md">Security notes</a>
-</p>
-
----
-
-## Overview
-
-MediShield Cloud is an educational project exploring secure identity and document-workflow experiences. The repository now contains a regular, tracked React/Vite frontend rather than a Git submodule pointer. The frontend provides responsive sign-in and account-registration screens and connects to the existing Express API.
-
-The current backend supports registration, bcrypt password hashing, login and JWT issuance. A document vault, cloud object storage and audit workflows are not implemented in the current backend and remain future development work.
-
-> **Safety notice:** This is not a certified healthcare product and has not undergone a formal DPDP assessment or independent penetration test. Use synthetic test accounts only. Never upload real patient records or sensitive personal data.
-
-## Features
-
-- Responsive React interface for desktop and mobile.
-- Sign-in and account-registration forms.
-- API requests to the existing `POST /login` and `POST /register` endpoints.
-- User-facing loading and error states.
-- Post-login confirmation screen.
-- Vite development proxy for local backend requests.
-
-## Application preview
-
-The frontend source is included in this repository. No public website URL is published yet; a live deployment requires a hosting target and its build configuration.
-
-Screenshots of the running application have not yet been captured. Add genuine screenshots to `docs/images/` after running the app locally; do not use repository or commit-history screenshots as product screenshots.
 
 ## Architecture
 
 ```mermaid
-flowchart LR
-  USER[User] --> UI[React + Vite frontend]
-  UI -->|POST /login or /register| API[Express API]
-  API --> HASH[bcryptjs]
-  API --> DB[(MongoDB)]
-  API --> TOKEN[JWT issuance]
+flowchart TD
+  U[Browser] --> P[Cloudflare Worker Static Assets]
+  P --> W[Cloudflare Worker API]
+  W --> D[(Cloudflare D1)]
+  W --> A[Web Crypto: PBKDF2 + HMAC JWT]
 ```
 
-## Technology stack
+The Worker serves the built React application and the `/api/*` endpoints from one origin.
 
-| Layer | Technology |
-|---|---|
-| Frontend | React 18, Vite 5, CSS |
-| Backend | Node.js, Express 5 |
-| Database | MongoDB, Mongoose |
-| Password hashing | bcryptjs |
-| Authentication token | jsonwebtoken |
-| Configuration | dotenv |
+## Implemented in this branch
 
-## Run locally
+- Responsive React sign-in and registration interface.
+- Worker endpoints: `GET /api/health`, `POST /api/register`, `POST /api/login`, and authenticated `GET /api/me`.
+- D1 user table with unique email addresses.
+- Salted PBKDF2-SHA-256 password derivation using Web Crypto.
+- HMAC-SHA-256 signed JWTs with one-hour expiry.
+- Basic request validation and JSON errors.
+- GitHub Actions workflow to build and, when Cloudflare secrets are configured, deploy.
 
-### Prerequisites
+## Free-tier target and limits
 
-- Node.js 20 or newer and npm
-- MongoDB instance / connection URI
+Cloudflare Workers Free currently includes up to 100,000 requests per day and a 10 ms CPU-time limit per invocation. D1 Free includes 10 databases and 500 MB maximum size per database; daily read/write quotas also apply. These are service limits, not an uptime SLA. Review the official [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) and [D1 limits](https://developers.cloudflare.com/d1/platform/limits/).
 
-### 1. Clone the repository
+The target recurring hosting cost is ₹0 using Cloudflare's free allowances. Custom domains, usage beyond free quotas, or paid features can incur charges. No 24/7 availability guarantee is implied.
 
-```bash
-git clone https://github.com/KALEEKA-T/MediShield-Cloud.git
-cd MediShield-Cloud
-```
+## Deploy from GitHub
 
-### 2. Configure and start the backend
+1. Install Node.js 20+ and Wrangler: `npm install --global wrangler`.
+2. Authenticate: `wrangler login`.
+3. Create D1: `wrangler d1 create medishield-db`.
+4. Put the returned database ID into `wrangler.toml`, replacing `REPLACE_WITH_D1_DATABASE_ID`.
+5. Apply schema: `wrangler d1 migrations apply medishield-db --remote`.
+6. Set a random JWT secret: `openssl rand -base64 48`, then `wrangler secret put JWT_SECRET`.
+7. Build and deploy: `cd frontend && npm install && npm run build && cd .. && wrangler deploy`.
 
-```bash
-cd backend
-npm install
-```
+For GitHub Actions deployment, add repository Actions secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The D1 ID and Worker secret must also be configured in Cloudflare. Pull requests build only; pushes deploy only when credentials are present.
 
-Create `backend/.env`:
+## Database migration note
 
-```env
-MONGO_URI=mongodb://127.0.0.1:27017/medishield
-PORT=5000
-```
+The former backend used MongoDB/Mongoose and bcryptjs. This branch defines a new D1 schema; it does not connect to or copy data from your private MongoDB instance. Existing bcrypt password hashes are not compatible with the new PBKDF2 format. Existing users must re-register or use a separately designed password-reset/import process. No existing account data is claimed to have been migrated.
 
-Start the API:
+## Current limitations
 
-```bash
-node server.js
-```
+- D1 currently stores user accounts only.
+- Document vault, upload/download/delete, audit trail, and AWS/Azure adapters are not implemented in this Cloudflare version.
+- The frontend stores bearer tokens in sessionStorage; hardened production session handling is still required.
+- Rate limiting, email verification, password reset, MFA, automated API tests, and independent security review remain outstanding.
+- Educational prototype only; no DPDP compliance or production-readiness claim. Use synthetic data only.
 
-The backend listens on port `5000` by default. The current backend source uses a hard-coded JWT signing secret; replace it with a strong environment-based secret before deployment.
+## Local development
 
-### 3. Start the frontend
+Run `cd frontend && npm install && npm run dev` for frontend iteration. For API testing, use `wrangler dev` after creating a local D1 database and applying migrations.
 
-Open a second terminal from the repository root:
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-Open the Vite URL shown in the terminal (normally `http://localhost:5173`). The Vite development server proxies `/login` and `/register` to `http://localhost:5000`.
-
-Build the frontend:
-
-```bash
-npm run build
-```
-
-## Current API endpoints
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| POST | `/register` | Create a user with a bcrypt-hashed password |
-| POST | `/login` | Verify credentials and issue a JWT |
-| GET | `/` | Basic backend status response |
-
-## Repository structure
+## Repository layout
 
 ```text
-MediShield-Cloud/
-├── backend/
-│   ├── package.json
-│   └── server.js
-├── frontend/
-│   ├── index.html
-│   ├── package.json
-│   ├── vite.config.js
-│   └── src/
-│       ├── App.jsx
-│       ├── main.jsx
-│       └── styles.css
-├── docs/
-│   ├── INTERVIEW_GUIDE.md
-│   └── SECURITY.md
-└── README.md
+frontend/        React + Vite application
+worker/          Cloudflare Worker API
+migrations/      D1 SQL migrations
+wrangler.toml    Worker and D1 configuration
+.github/         CI and optional deployment workflow
+backend/         Legacy Express/MongoDB reference (not deployed)
+docs/            Security and interview documentation
 ```
-
-## Known limitations and roadmap
-
-- [ ] Move JWT signing secret to environment configuration and validate it at startup.
-- [ ] Add input validation, safe error responses and consistent HTTP status codes.
-- [ ] Add JWT middleware and protected API routes.
-- [ ] Add automated authentication and API tests.
-- [ ] Implement document metadata and upload/download/delete workflows.
-- [ ] Add AWS S3 and Azure Blob Storage adapters.
-- [ ] Add owner-scoped authorization and audit events.
-- [ ] Add independent cloud-object integrity verification.
-- [ ] Configure and verify private storage, encryption and least-privilege cloud access.
-- [ ] Deploy the frontend and add genuine application screenshots.
-
-## Security and project scope
-
-The current backend does not yet implement protected routes, a document vault, cloud storage, or audit logging. Its JWT signing secret is hard-coded. Review [Security Notes](docs/SECURITY.md) before extending or deploying the application.
-
-MediShield Cloud is an educational prototype, not a production healthcare system. It makes no claim of DPDP certification, legal compliance, or production readiness.
