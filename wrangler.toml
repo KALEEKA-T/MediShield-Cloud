@@ -10,7 +10,7 @@ not_found_handling = "single-page-application"
 [[d1_databases]]
 binding = "DB"
 database_name = "medishield-db"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "02599ca1-cfb1-431f-ad3f-91fc5fde900b"
 migrations_dir = "migrations"
 
 [vars]
