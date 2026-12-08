@@ -15,3 +15,7 @@ migrations_dir = "migrations"
 
 [vars]
 APP_ENV = "production"
+AWS_REGION = "ap-south-2"
+AWS_S3_BUCKET = "medishield-cloud-kaleeka-2026"
+AZURE_STORAGE_ACCOUNT = "medishieldkaleeka2026"
+AZURE_STORAGE_CONTAINER = "medishield-documents"
