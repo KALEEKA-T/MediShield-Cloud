@@ -106,7 +106,7 @@ async function handleApi(request,env,url){
    if(status!=="deleted")return json({message:"Deletion partially failed. The document remains listed for retry.",replicationStatus:"partial",awsDeleted:awsOk,azureDeleted:azureOk},207);return json({message:"Document deleted from both providers.",replicationStatus:"deleted"});
   }
  }
- if(path==="/api/audit"&&method==="GET"){if(!isStaff)return deny();const rows=await env.DB.prepare("SELECT id,action,document_id,details,created_at FROM audit_events WHERE user_id=? ORDER BY created_at DESC LIMIT 100").bind(claims.sub).all();return json({events:rows.results||[]});}
+ if(path==="/api/audit"&&method==="GET"){if(!isStaff)return deny();const rows=isAdmin?await env.DB.prepare("SELECT ae.id,ae.action,ae.document_id,ae.details,ae.created_at,u.name AS actor_name,u.email AS actor_email FROM audit_events ae JOIN users u ON u.id=ae.user_id WHERE u.workspace_id=? ORDER BY ae.created_at DESC LIMIT 200").bind(claims.workspace_id).all():await env.DB.prepare("SELECT ae.id,ae.action,ae.document_id,ae.details,ae.created_at,u.name AS actor_name,u.email AS actor_email FROM audit_events ae JOIN users u ON u.id=ae.user_id WHERE ae.user_id=? ORDER BY ae.created_at DESC LIMIT 100").bind(claims.sub).all();return json({events:rows.results||[]});}
 
  // Patient directory: demo identifiers and contact metadata only; never store clinical notes here.
  if(path==="/api/patients"&&method==="GET"){
