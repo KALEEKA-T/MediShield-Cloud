@@ -1,0 +1,10 @@
+ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'patient' CHECK(role IN ('admin','doctor','nurse','patient'));
+ALTER TABLE users ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'demo';
+ALTER TABLE patients ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'demo';
+ALTER TABLE access_requests ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'demo';
+ALTER TABLE consents ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'demo';
+ALTER TABLE privacy_requests ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'demo';
+ALTER TABLE documents ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'demo';
+ALTER TABLE audit_events ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'demo';
+UPDATE users SET role='admin' WHERE id=(SELECT MIN(id) FROM users);
+CREATE INDEX IF NOT EXISTS idx_users_workspace_role ON users(workspace_id,role);
