@@ -32,16 +32,16 @@ function App(){
 }
 
 function TeamRoles({api,setNotice}){
- const [users,setUsers]=useState([]),[busy,setBusy]=useState(false);
+ const [users,setUsers]=useState([]),[busy,setBusy]=useState(false),[demoCredentials,setDemoCredentials]=useState([]);
  const load=async()=>{try{const d=await api("/users");setUsers(d.users||[])}catch(e){setNotice(e.message)}};
  useEffect(()=>{load()},[]);
  const update=async(id,role)=>{setBusy(true);try{const d=await api("/users/"+id+"/role",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({role})});setNotice(d.message);await load()}catch(e){setNotice(e.message)}finally{setBusy(false)}};
+ const createDemos=async()=>{setBusy(true);setDemoCredentials([]);try{const d=await api("/users/demo-seed",{method:"POST"});setDemoCredentials((d.accounts||[]).filter(x=>x.created));setNotice(d.message);await load()}catch(e){setNotice(e.message)}finally{setBusy(false)}};
  return <section className="surface" style={{marginTop:24}}>
-  <div className="section-head"><div><h3>Team & role administration</h3><p>Assign least-privilege roles to accounts in this demo workspace.</p></div><button className="text-button" onClick={load}>Refresh ↻</button></div>
-  <div className="table-wrap"><table><thead><tr><th>User</th><th>Email</th><th>Current role</th><th>Change role</th></tr></thead><tbody>
-  {users.map(u=><tr key={u.id}><td>{u.name}</td><td>{u.email}</td><td><span className="status good">{u.role}</span></td><td><select disabled={busy} value={u.role} onChange={e=>update(u.id,e.target.value)}><option value="admin">Admin</option><option value="doctor">Doctor</option><option value="nurse">Nurse</option><option value="patient">Patient</option></select></td></tr>)}
-  </tbody></table></div>
-  <p className="hint">New accounts start as patients. Only an administrator can change roles. Keep at least one administrator account.</p>
+  <div className="section-head"><div><h3>Team & role administration</h3><p>Create demo identities and assign least-privilege roles in this workspace.</p></div><div><button className="text-button" disabled={busy} onClick={createDemos}>＋ Create 4 demo accounts</button> <button className="text-button" onClick={load}>Refresh ↻</button></div></div>
+  {demoCredentials.length>0&&<div className="demo-credentials"><b>New demo login credentials — copy and save these now</b>{demoCredentials.map(x=><div key={x.email}><b>{x.role.toUpperCase()}</b> · {x.email} · Password: <code>{x.password}</code></div>)}<small>Passwords are displayed only once. Existing demo accounts are not reset.</small></div>}
+  <div className="table-wrap"><table><thead><tr><th>User</th><th>Email</th><th>Current role</th><th>Change role</th></tr></thead><tbody>{users.map(u=><tr key={u.id}><td>{u.name}</td><td>{u.email}</td><td><span className="status good">{u.role}</span></td><td><select disabled={busy} value={u.role} onChange={e=>update(u.id,e.target.value)}><option value="admin">Admin</option><option value="doctor">Doctor</option><option value="nurse">Nurse</option><option value="patient">Patient</option></select></td></tr>)}</tbody></table></div>
+  <p className="hint">Creates one doctor, one nurse and two patient accounts. Use Switch account in the top bar to sign in as each demo identity. Only administrators can create accounts or change roles.</p>
  </section>;
 }
 
