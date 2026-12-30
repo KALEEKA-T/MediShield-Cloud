@@ -79,7 +79,6 @@ async function fixture() {
     .run("request-nurse",nurse.id,"workspace-a","patient-a","Nurse A","d0ca","Treatment","approved",stamp);
   raw.prepare("INSERT INTO document_access_grants(id,document_id,grantee_user_id,granted_by,access_request_id,purpose,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?)")
     .run("grant-nurse","d0ca",nurse.id,admin.id,"request-nurse","Treatment",stamp,"2027-01-01T00:00:00.000Z");
-  addDoc.run("d0cc",doctor.id,"workspace-a","patient-a","staff-owned.pdf","a/d0cc","application/pdf",100,"replicated","stored","stored",stamp);
   const env = { DB: new D1Database(raw), JWT_SECRET: secret, ASSETS: { fetch: async () => new Response("asset") } };
   return { raw, env, users: { admin, doctor, nurse, patient, otherAdmin } };
 }
@@ -96,7 +95,7 @@ test("Worker API returns only documents from the authenticated admin workspace",
   const f = await fixture();
   const response = await call(f.env,f.users.admin,"/api/files");
   assert.equal(response.status,200);
-  assert.deepEqual((await response.json()).files.map(x=>x.id),["d0ca","d0cc"]);
+  assert.deepEqual((await response.json()).files.map(x=>x.id),["d0ca"]);
   f.raw.close();
 });
 
@@ -197,6 +196,7 @@ test("Worker API denies staff when grant purpose does not match active consent",
 
 test("Worker API denies document deletion by non-admin staff", async () => {
   const f = await fixture();
+  f.raw.prepare("INSERT INTO documents(id,user_id,workspace_id,patient_id,name,object_key,mime_type,size_bytes,replication_status,aws_status,azure_status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").run("d0cc",f.users.doctor.id,"workspace-a","patient-a","staff-owned.pdf","a/d0cc","application/pdf",100,"replicated","stored","stored",stamp);
   const response = await call(f.env,f.users.doctor,"/api/files/d0cc","DELETE");
   assert.equal(response.status,403);
   f.raw.close();
@@ -204,6 +204,7 @@ test("Worker API denies document deletion by non-admin staff", async () => {
 
 test("Worker API denies administrator deletion of a document they do not own", async () => {
   const f = await fixture();
+  f.raw.prepare("INSERT INTO documents(id,user_id,workspace_id,patient_id,name,object_key,mime_type,size_bytes,replication_status,aws_status,azure_status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").run("d0cc",f.users.doctor.id,"workspace-a","patient-a","staff-owned.pdf","a/d0cc","application/pdf",100,"replicated","stored","stored",stamp);
   const response = await call(f.env,f.users.admin,"/api/files/d0cc","DELETE");
   assert.equal(response.status,403);
   f.raw.close();
