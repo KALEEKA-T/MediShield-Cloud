@@ -41,7 +41,7 @@ flowchart TD
 - `GET /api/storage/status`
 - `GET /api/files`
 - `POST /api/files/upload` — requires a patient record; dual write to S3 and Azure, 20 MB maximum, PDF/PNG/JPG/TXT
-- `GET /api/files/:id/download` — requires ownership or an active document grant; tries S3 first, then Azure
+- `GET /api/files/:id/download` — requires document ownership, matching patient identity or an active document grant; tries S3 first, then Azure
 - `DELETE /api/files/:id` — deletes from both providers and retains partial state when one provider fails
 - `GET /api/audit`
 
@@ -102,7 +102,7 @@ The role matrix describes the current demo implementation, not a legally validat
 - Access Requests: users can submit and cancel their own pending requests. The resource field must contain an existing document ID. Administrators can approve workspace requests; doctors can approve only requests linked to patients assigned to them. Approval creates an 8-hour grant for the requester to that exact document, and the document must belong to the same patient linked to the request. The download API enforces the grant.
 - Consent: administrators can record workspace consent grants with optional expiry. Patients can view consent linked to their patient record and revoke their own active consent; administrators can view and revoke workspace consent.
 - Privacy Requests: users can submit and cancel their own open requests. Administrators can review, complete or reject workspace requests; staff queues are limited to assigned patients.
-- The role controls are enforced in Worker API handlers as well as reflected in the frontend. These are prototype workflows and still require end-to-end tests against a disposable D1 database before release.
+- The admin demo-seed action prepares four demo role accounts, two synthetic patient records, doctor/nurse assignments and example consent entries. The Command Center and patient portal are populated from workspace API data. The role controls are enforced in Worker API handlers as well as reflected in the frontend. These are prototype workflows and still require end-to-end tests against a disposable D1 database before release.
 - Dual-provider upload requires both AWS and Azure credentials. A partial provider result is recorded as partial; successful dual write is labelled replicated.
 - Existing MongoDB users/documents are not migrated. Existing users created in the old MongoDB system must register again.
 - Use only synthetic test files. This is an educational prototype, not a certified healthcare product, not DPDP-certified and not approved for real patient information.
