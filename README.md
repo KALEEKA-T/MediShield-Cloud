@@ -41,11 +41,11 @@ flowchart TD
 - `GET /api/storage/status`
 - `GET /api/files`
 - `POST /api/files/upload` — requires a patient record; dual write to S3 and Azure, 20 MB maximum, PDF/PNG/JPG/TXT
-- `GET /api/files/:id/download` — requires document ownership, matching patient identity or an active document grant; tries S3 first, then Azure
+- `GET /api/files/:id/download` — patient identity or, for staff, active assignment plus valid consent and document ownership or an unexpired grant; tries S3 first, then Azure
 - `DELETE /api/files/:id` — deletes from both providers and retains partial state when one provider fails
 - `GET /api/audit`
 
-Document listings are scoped to the authenticated workspace and include files owned by the user or shared through an active grant. Downloads require ownership or an active, unexpired document grant. Provider credentials stay in Worker secrets; never put them in frontend code or commit them.
+Document listings are scoped by workspace and role: patients see matching patient records, staff see assigned-patient documents only when valid consent exists, and administrators can view workspace metadata. Staff downloads additionally require an active assignment, active unexpired consent and document ownership or a matching unexpired grant. Revoked or expired consent blocks staff downloads even if a grant remains active. Provider credentials stay in Worker secrets; never put them in frontend code or commit them.
 
 ## Required Cloudflare Worker secrets
 
@@ -107,7 +107,7 @@ The role matrix describes the current demo implementation, not a legally validat
 - Existing MongoDB users/documents are not migrated. Existing users created in the old MongoDB system must register again.
 - Use only synthetic test files. This is an educational prototype, not a certified healthcare product, not DPDP-certified and not approved for real patient information.
 - No formal security review, malware scanning, MFA, email verification, account recovery, or production session hardening has been completed.
-- Document grants currently have a fixed 8-hour lifetime and are not yet integrated with consent enforcement, department policy or a full grant-revocation UI. Existing documents migrated before patient linkage have a null patient association and cannot be shared through the new patient-scoped request flow until re-uploaded or backfilled. Consent records are stored and revocable but are not yet enforced by the document policy engine. Privacy-request completion is an administrative status update, not an automated export, correction, or deletion of underlying data.
+- Document grants currently have a fixed 8-hour lifetime and have no full grant-revocation UI or department-policy enforcement. Staff document downloads now check active patient assignment and active, unexpired consent; an approved grant must match the consent purpose. Patient access to their own linked documents remains available after staff consent revocation. Existing documents migrated before patient linkage have a null patient association and cannot be shared through the patient-scoped request flow until re-uploaded or safely backfilled. Privacy-request completion is an administrative status update, not an automated export, correction, or deletion of underlying data.
 - The 20 MB Worker-proxied upload path is intended for prototype testing; measure runtime limits and provider behaviour before production use.
 
 ## Repository layout
