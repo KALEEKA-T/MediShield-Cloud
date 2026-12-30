@@ -222,7 +222,8 @@ test("Worker API serves an authorized doctor download and records the audit even
     assert.equal(await response.text(), "synthetic pdf bytes");
     assert.match(response.headers.get("content-disposition"), /attachment/);
     const audit = f.raw.prepare("SELECT action,document_id FROM audit_events WHERE user_id=? ORDER BY id DESC LIMIT 1").get(f.users.doctor.id);
-    assert.deepEqual(audit, { action: "download", document_id: "d0ca" });
+    assert.equal(audit?.action, "download");
+    assert.equal(audit?.document_id, "d0ca");
   } finally {
     globalThis.fetch = originalFetch;
     f.raw.close();
