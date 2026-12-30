@@ -74,7 +74,8 @@ Role checks must be enforced by the API, not only by hiding frontend controls. A
 
 ### D. Purpose-bound access control
 - Staff request access to a specific patient/document, with purpose and requested duration.
-- Approval grants a narrowly scoped, expiring permission rather than simply changing a request status.
+- Current prototype: approval of a request containing an existing document ID creates an exact-document grant for the requester, expiring after eight hours; download checks the active grant server-side.
+- Target: configurable duration, grant revocation, consent and department policy enforcement, and comprehensive negative tests.
 - Enforce patient assignment, role, department, consent and document sensitivity at download time.
 - Revoke access immediately when assignment, consent or permission expires.
 - Record denied attempts as security events.
