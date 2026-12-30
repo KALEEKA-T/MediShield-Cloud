@@ -104,6 +104,22 @@ async function handleApi(request,env,url){
    return json({id,name,size,mime,replicationStatus:status,aws:awsOk?"stored":"failed",azure:azureOk?"stored":"failed"},status==="replicated"?201:207);
   }catch(e){console.error("Upload error",e);return jsonError("Upload could not be completed.",500);}
  }
+ const assignPatientMatch=path.match(/^\/api\/files\/([a-f0-9-]+)\/patient$/i);
+ if(assignPatientMatch&&method==="PATCH"){
+  if(!isAdmin)return deny();
+  const documentId=assignPatientMatch[1];
+  try{
+   const body=await request.json(),patientId=clean(body.patientId,60);
+   if(!patientId)return jsonError("Choose an active patient record.");
+   const doc=await env.DB.prepare("SELECT id,patient_id FROM documents WHERE id=? AND workspace_id=? AND deleted_at IS NULL").bind(documentId,claims.workspace_id).first();
+   if(!doc)return jsonError("Document not found.",404);
+   const patient=await env.DB.prepare("SELECT id,patient_ref,display_name FROM patients WHERE id=? AND workspace_id=? AND status='active'").bind(patientId,claims.workspace_id).first();
+   if(!patient)return jsonError("Active patient record not found in this workspace.",404);
+   await env.DB.prepare("UPDATE documents SET patient_id=? WHERE id=? AND workspace_id=?").bind(patient.id,documentId,claims.workspace_id).run();
+   await audit(env,claims.sub,"document.patient_assigned",documentId,{patientId:patient.id,patientRef:patient.patient_ref,previousPatientId:doc.patient_id||null});
+   return json({message:"Document assigned to "+patient.patient_ref+".",documentId,patient:{id:patient.id,patient_ref:patient.patient_ref,display_name:patient.display_name}});
+  }catch(e){console.error("Document patient assignment failed",e);return jsonError("Unable to assign document to patient.",500);}
+ }
  const fileMatch=path.match(/^\/api\/files\/([a-f0-9-]+)(?:\/(download))?$/i);
  if(fileMatch){const id=fileMatch[1],doc=await env.DB.prepare("SELECT * FROM documents WHERE id=? AND workspace_id=? AND deleted_at IS NULL").bind(id,claims.workspace_id).first();if(!doc)return jsonError("Document not found.",404);const isOwner=Number(doc.user_id)===Number(claims.sub);const patientOwner=role==="patient"&&!!await env.DB.prepare("SELECT 1 AS ok FROM patients WHERE id=? AND workspace_id=? AND lower(contact_email)=lower(?)").bind(doc.patient_id,claims.workspace_id,claims.email).first();const grant=method==="GET"?await env.DB.prepare("SELECT id,purpose FROM document_access_grants WHERE document_id=? AND grantee_user_id=? AND revoked_at IS NULL AND expires_at>?").bind(id,claims.sub,now()).first():null;const patientAssignment=role==="admin"||patientOwner?true:!!await env.DB.prepare("SELECT 1 AS ok FROM patient_assignments WHERE patient_id=? AND staff_user_id=? AND status='active'").bind(doc.patient_id,claims.sub).first();const activeConsent=patientOwner?true:!!await env.DB.prepare("SELECT 1 AS ok FROM consents WHERE patient_id=? AND workspace_id=? AND status='active' AND (expires_at IS NULL OR expires_at>?) AND (? IS NULL OR purpose=?) LIMIT 1").bind(doc.patient_id,claims.workspace_id,now(),grant?.purpose||null,grant?.purpose||null).first();if(method==="DELETE"&&(!isAdmin||!isOwner))return deny();if(method==="GET"&&!canReadDocument({role,isPatientOwner:patientOwner,isOwner,hasGrant:!!grant,isAssigned:patientAssignment,hasActiveConsent:activeConsent,grantPurposeMatchesConsent:!!grant&&activeConsent}))return jsonError("Access denied: patient identity or the required ownership, assignment, consent and document grant checks were not satisfied.",403);
   if(method==="GET"&&fileMatch[2]==="download"){let response;if(doc.aws_status==="stored"&&storageReady(env).aws)response=await awsSign(env,"GET",doc.object_key);if((!response||!response.ok)&&doc.azure_status==="stored"&&storageReady(env).azure)response=await azureRequest(env,"GET",doc.object_key);if(!response||!response.ok)return jsonError("Document is unavailable in configured storage providers.",502);
