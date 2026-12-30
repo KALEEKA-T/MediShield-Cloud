@@ -209,3 +209,46 @@ test("Worker API denies administrator deletion of a document they do not own", a
   assert.equal(response.status,403);
   f.raw.close();
 });
+
+
+test("Worker API serves an authorized doctor download and records the audit event", async () => {
+  const f = await fixture();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("synthetic pdf bytes", { status: 200 });
+  try {
+    const env = { ...f.env, AWS_ACCESS_KEY_ID: "test-access-key", AWS_SECRET_ACCESS_KEY: "test-secret-key", AWS_REGION: "ap-south-2", AWS_S3_BUCKET: "synthetic-test-bucket" };
+    const response = await call(env, f.users.doctor, "/api/files/d0ca/download");
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), "synthetic pdf bytes");
+    assert.match(response.headers.get("content-disposition"), /attachment/);
+    const audit = f.raw.prepare("SELECT action,document_id FROM audit_events WHERE user_id=? ORDER BY id DESC LIMIT 1").get(f.users.doctor.id);
+    assert.deepEqual(audit, { action: "download", document_id: "d0ca" });
+  } finally {
+    globalThis.fetch = originalFetch;
+    f.raw.close();
+  }
+});
+
+test("Worker API blocks the actual staff download endpoint after consent is revoked", async () => {
+  const f = await fixture();
+  f.raw.prepare("UPDATE consents SET status='revoked',revoked_at=? WHERE id='consent-a'").run(stamp);
+  const response = await call(f.env, f.users.doctor, "/api/files/d0ca/download");
+  assert.equal(response.status, 403);
+  f.raw.close();
+});
+
+test("Worker API allows a patient to download their own linked document after staff consent is revoked", async () => {
+  const f = await fixture();
+  f.raw.prepare("UPDATE consents SET status='revoked',revoked_at=? WHERE id='consent-a'").run(stamp);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("patient synthetic document", { status: 200 });
+  try {
+    const env = { ...f.env, AWS_ACCESS_KEY_ID: "test-access-key", AWS_SECRET_ACCESS_KEY: "test-secret-key", AWS_REGION: "ap-south-2", AWS_S3_BUCKET: "synthetic-test-bucket" };
+    const response = await call(env, f.users.patient, "/api/files/d0ca/download");
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), "patient synthetic document");
+  } finally {
+    globalThis.fetch = originalFetch;
+    f.raw.close();
+  }
+});
