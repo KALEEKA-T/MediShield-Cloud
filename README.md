@@ -36,11 +36,11 @@ flowchart TD
 - `GET /api/storage/status`
 - `GET /api/files`
 - `POST /api/files/upload` — dual write to S3 and Azure, 20 MB maximum, PDF/PNG/JPG/TXT
-- `GET /api/files/:id/download` — tries S3 first, then Azure
+- `GET /api/files/:id/download` — requires ownership or an active document grant; tries S3 first, then Azure
 - `DELETE /api/files/:id` — deletes from both providers and retains partial state when one provider fails
 - `GET /api/audit`
 
-Every file query is scoped to the authenticated user. Document metadata and audit events are stored in D1. Provider credentials stay in Worker secrets; never put them in frontend code or commit them.
+Document listings are scoped to the authenticated workspace and include files owned by the user or shared through an active grant. Downloads require ownership or an active, unexpired document grant. Provider credentials stay in Worker secrets; never put them in frontend code or commit them.
 
 ## Required Cloudflare Worker secrets
 
@@ -60,7 +60,7 @@ The AWS identity should be limited to the one bucket and required object actions
 
 ## Database
 
-The new migration `0002_documents_and_audit.sql` creates document metadata and per-user audit tables. GitHub Actions applies pending D1 migrations remotely before deploying the Worker.
+D1 migrations create identity, document/audit, healthcare workflow, role/assignment and expiring document-grant tables. The latest migration is `0006_document_access_grants.sql`. GitHub Actions applies pending D1 migrations remotely before deploying the Worker.
 
 ## Deployment
 
@@ -94,7 +94,7 @@ The role matrix describes the current demo implementation, not a legally validat
 - Login, registration and authenticated dashboard.
 - Cloud Vault UI, document listing, upload, download, delete, replication status and audit events.
 - Patients: create, list, edit and archive administrative patient-directory records. Doctors and nurses see only assigned patients; patients see a matching contact-email record.
-- Access Requests: users can submit and cancel their own pending requests. Administrators can review the workspace queue; doctors and nurses are limited to requests linked to patients assigned to them. Administrators and assigned doctors can approve or reject.
+- Access Requests: users can submit and cancel their own pending requests. The resource field must contain an existing document ID. Administrators can approve workspace requests; doctors can approve only requests linked to patients assigned to them. Approval creates an 8-hour grant for the requester to that exact document, enforced by the download API.
 - Consent: administrators can record workspace consent grants with optional expiry. Patients can view consent linked to their patient record and revoke their own active consent; administrators can view and revoke workspace consent.
 - Privacy Requests: users can submit and cancel their own open requests. Administrators can review, complete or reject workspace requests; staff queues are limited to assigned patients.
 - The role controls are enforced in Worker API handlers as well as reflected in the frontend. These are prototype workflows and still require end-to-end tests against a disposable D1 database before release.
@@ -102,7 +102,7 @@ The role matrix describes the current demo implementation, not a legally validat
 - Existing MongoDB users/documents are not migrated. Existing users created in the old MongoDB system must register again.
 - Use only synthetic test files. This is an educational prototype, not a certified healthcare product, not DPDP-certified and not approved for real patient information.
 - No formal security review, malware scanning, MFA, email verification, account recovery, or production session hardening has been completed.
-- Access-request approval currently records a workflow decision; it does not yet grant document-level permissions. Consent records are stored and revocable but are not yet enforced by a document policy engine. Privacy-request completion is an administrative status update, not an automated export, correction, or deletion of underlying data.
+- Document grants currently have a fixed 8-hour lifetime and are not yet integrated with consent enforcement, department policy or a full grant-revocation UI. Consent records are stored and revocable but are not yet enforced by the document policy engine. Privacy-request completion is an administrative status update, not an automated export, correction, or deletion of underlying data.
 - The 20 MB Worker-proxied upload path is intended for prototype testing; measure runtime limits and provider behaviour before production use.
 
 ## Repository layout
