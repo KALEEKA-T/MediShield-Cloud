@@ -1,47 +1,64 @@
-# MediShield Cloud — Interview Walkthrough
-
-Use this guide to explain the project accurately. Distinguish code that exists today from the planned multi-cloud document-vault features.
+# MediShield 2.0 — Interview Walkthrough
 
 ## 60-second project explanation
 
-"MediShield Cloud is an early-stage project exploring secure document-management workflows and multi-cloud storage. The currently tracked backend is built with Node.js, Express and MongoDB. It includes user registration with bcrypt password hashing and a login endpoint that issues a JWT. The next development phase is to add protected routes, a React dashboard, document operations, and AWS S3/Azure Blob Storage integrations. I treat those as planned features rather than claiming they are already implemented."
+"MediShield 2.0 is an educational healthcare cybersecurity platform prototype focused on protecting sensitive healthcare documents throughout their lifecycle. It combines identity and access governance, patient consent and privacy workflows, audit visibility, and multi-cloud storage resilience. The architecture uses React, Cloudflare Workers and D1 for the application and metadata layer, with AWS S3 and Azure Blob Storage as independent object-storage providers. The design uses role-based and contextual authorization so access can be limited by workspace, patient assignment, document, purpose, consent and expiry. The project uses synthetic data only and is not a certified healthcare product."
 
-## Current backend flow
+## What problem does it solve?
 
-1. Express receives a registration or login request.
-2. The backend connects to MongoDB using the configured `MONGO_URI`.
-3. During registration, bcryptjs hashes the password before the user record is saved.
-4. During login, bcryptjs compares the submitted password with the stored hash.
-5. On successful login, the backend issues a JWT.
+Healthcare data protection is not only about storing files. An organisation must be able to determine who requested access, why it was needed, whether the person was assigned to the patient, whether consent and permissions were valid, whether document replicas are intact, and what evidence exists after a sensitive action.
 
-## Current API
+MediShield aims to make those checks visible and testable.
 
-- `POST /register` — create a user record.
-- `POST /login` — verify credentials and issue a JWT.
-- `GET /` — basic server status response.
+## Architecture
 
-## Engineering decisions to discuss
+1. React provides separate workspaces for hospital administration, care staff, patients, records operations and security review.
+2. Cloudflare Workers expose authenticated APIs and enforce authorization server-side.
+3. Cloudflare D1 stores application metadata, workflow state and audit events.
+4. AWS S3 and Azure Blob Storage hold document objects through provider adapters.
+5. A replication/integrity workflow tracks provider outcomes and verifies copies using checksums.
+6. Security events and audit records provide evidence for review.
 
-- **Why hash passwords?** The database should store a password hash rather than the original password. The current implementation uses bcryptjs.
-- **Why JWT?** A signed token is a common mechanism for representing an authenticated session in API-based applications. The current code issues a token, but protected-route validation still needs to be implemented.
-- **Why MongoDB?** The project uses a document database to persist user records through Mongoose.
-- **Why multi-cloud?** The project direction is to explore storage-provider abstraction, resilience and cloud portability. AWS/Azure integration is planned and should not be described as complete based on the current tracked backend.
+See [MEDISHIELD_2_0_BLUEPRINT.md](MEDISHIELD_2_0_BLUEPRINT.md) for the target architecture and delivery phases.
+
+## Core engineering concepts to discuss
+
+- **RBAC and ABAC:** role is only the first check; workspace, patient assignment, purpose, consent, document classification and expiry further constrain access.
+- **Least privilege:** uploads are linked to a patient record; doctors can upload only for assigned patients. Approved requests create an exact-document grant for the same patient that expires after eight hours; the Worker checks it at download time.
+- **Multi-cloud resilience:** replication state must be verified, not inferred from a successful upload request. Partial failures need retries and reconciliation.
+- **Integrity:** SHA-256 checksums can detect whether provider copies differ.
+- **Auditability:** sensitive actions should record actor, role, purpose, target, outcome and timestamp.
+- **Privacy workflow:** patient requests should have an owner, status, evidence and traceable resolution.
+- **Break-glass access:** emergency access should be narrow, short-lived, justified and reviewed after use.
+
+## Current implementation versus target
+
+The repository contains a React frontend, Cloudflare Worker API, D1 migrations, role-aware healthcare workflow routes and AWS/Azure storage adapters. The current work is an evolving prototype. The following target capabilities still require implementation and end-to-end proof:
+- grant revocation UI and configurable permission duration;
+- consent enforcement in the document authorization path;
+- encrypted document payloads and key-management/rotation design;
+- read-back checksum verification and resilient retry/reconciliation jobs;
+- security alerting, incident management and break-glass review;
+- hardened sessions, MFA and additional abuse protections;
+- complete automated role-isolation and provider integration tests.
+
+Do not describe planned or simulated capabilities as completed. Do not claim DPDP compliance or production readiness.
+
+## Demo walkthrough
+
+Use synthetic data:
+1. Sign in as hospital administrator and create demo departments and staff.
+2. Create a fictional patient and assign a doctor and nurse.
+3. Sign in as the patient and show the patient-only document/consent view.
+4. Upload a synthetic document linked to the patient and copy its document ID from Cloud Vault.
+5. Submit an access request for that patient and exact document ID, then approve it as an administrator or assigned doctor.
+6. Demonstrate that an unassigned doctor cannot approve a patient-linked request and that a user without a grant cannot download the document.
+7. Sign in as the requester and verify that the approved grant permits download of that document for eight hours.
+8. Show audit events; checksum verification and simulated provider-failure recovery remain future work.
 
 ## Limitations to disclose
 
-- JWT signing secret is hard-coded and must be moved to environment configuration.
-- No JWT middleware or protected API routes yet.
-- No automated tests are configured.
-- No React frontend source is currently tracked as a normal directory in this repository.
-- No document upload, AWS S3/Azure Blob operations, audit trail, or integrity read-back verification is implemented in the inspected backend.
-- No formal DPDP assessment or independent penetration test has been performed.
-
-## Next development milestones
-
-1. Externalize and validate secrets.
-2. Add input validation and automated tests.
-3. Implement JWT middleware and authorization.
-4. Restore the frontend source and integrate it with the API.
-5. Add document metadata and storage workflows.
-6. Implement AWS S3 and Azure Blob Storage adapters.
-7. Add provider read-back verification and application audit events.
+- Educational prototype only; not DPDP-certified and not suitable for real patient data.
+- No independent penetration test, formal privacy impact assessment or legal compliance review.
+- Cloud provider costs and free-tier constraints must be checked before enabling live resources.
+- A successful code build does not prove live deployment, correct cloud credentials or verified multi-cloud replication.

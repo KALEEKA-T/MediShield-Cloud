@@ -1,6 +1,27 @@
-# MediShield Cloud
+# MediShield 2.0 — Secure Healthcare Data Infrastructure
 
-A Cloudflare-hosted educational prototype for secure identity and multi-cloud document workflows. The current implementation includes account registration/sign-in, a Cloud Vault UI, D1 metadata/audit storage, and server-side dual-provider object-storage adapters for AWS S3 and Azure Blob Storage.
+**MediShield** is an educational cybersecurity prototype for healthcare document protection, identity and access governance, patient consent, privacy workflows, security monitoring and multi-cloud resilience.
+
+The product direction is a **Zero-Trust, DPDP-aligned healthcare data protection platform** for a synthetic hospital environment. It is a security and governance layer around healthcare documents, not an electronic health-record system or clinical decision-support product.
+
+**Product and technical blueprint:** [docs/MEDISHIELD_2_0_BLUEPRINT.md](docs/MEDISHIELD_2_0_BLUEPRINT.md)  
+**Product and business model:** [docs/PRODUCT_AND_BUSINESS_MODEL.md](docs/PRODUCT_AND_BUSINESS_MODEL.md)
+
+## Product direction
+
+The product strategy includes a free synthetic sandbox, a clinic package, a hospital package and an enterprise/MSSP tier as pricing hypotheses to validate with customer interviews. See the business model document; no commercial service or revenue is claimed yet.
+
+
+
+The target experience models a hospital with departments, staff, patients, patient assignments and sensitive documents. Access should be purpose-bound and checked against role, workspace, assignment, consent, expiry and approval. Document copies in AWS S3 and Azure Blob Storage should be encrypted, checksum-verified and recoverable after a provider failure.
+
+The target roles are hospital administrator, doctor, nurse, patient, medical records officer and security/compliance officer. The full role matrix, feature modules, architecture, delivery phases and acceptance criteria are documented in the blueprint.
+
+## Implementation status
+
+The primary landing page is a SOC-inspired Command Center built from authenticated workspace data: patient, document, replication, consent, privacy and audit indicators. It intentionally does not fabricate network traffic or threat scores. This repository remains an evolving prototype. Existing Cloudflare Worker, React, D1 and cloud-storage code is the starting point, not proof that every target capability is complete. The healthcare workflows and role controls are under active development. Live deployment, end-to-end role isolation, real-provider replication verification and independent security testing must be completed before describing the system as production-ready.
+
+**Demo safety:** use synthetic data only. The project is not DPDP-certified and must not process real patient or health information.
 
 ## Architecture
 
@@ -19,12 +40,12 @@ flowchart TD
 - `POST /api/register`, `POST /api/login`, authenticated `GET /api/me`
 - `GET /api/storage/status`
 - `GET /api/files`
-- `POST /api/files/upload` — dual write to S3 and Azure, 20 MB maximum, PDF/PNG/JPG/TXT
-- `GET /api/files/:id/download` — tries S3 first, then Azure
+- `POST /api/files/upload` — requires a patient record; dual write to S3 and Azure, 20 MB maximum, PDF/PNG/JPG/TXT
+- `GET /api/files/:id/download` — requires document ownership, matching patient identity or an active document grant; tries S3 first, then Azure
 - `DELETE /api/files/:id` — deletes from both providers and retains partial state when one provider fails
 - `GET /api/audit`
 
-Every file query is scoped to the authenticated user. Document metadata and audit events are stored in D1. Provider credentials stay in Worker secrets; never put them in frontend code or commit them.
+Document listings are scoped to the authenticated workspace and include files owned by the user or shared through an active grant. Downloads require ownership or an active, unexpired document grant. Provider credentials stay in Worker secrets; never put them in frontend code or commit them.
 
 ## Required Cloudflare Worker secrets
 
@@ -44,7 +65,7 @@ The AWS identity should be limited to the one bucket and required object actions
 
 ## Database
 
-The new migration `0002_documents_and_audit.sql` creates document metadata and per-user audit tables. GitHub Actions applies pending D1 migrations remotely before deploying the Worker.
+D1 migrations create identity, document/audit, healthcare workflow, role/assignment and expiring document-grant tables. The latest migrations are `0006_document_access_grants.sql` and `0007_document_patient_scope.sql`. GitHub Actions applies pending D1 migrations remotely before deploying the Worker.
 
 ## Deployment
 
@@ -54,15 +75,39 @@ GitHub Actions builds the React app, applies D1 migrations, and deploys the Work
 
 Worker secrets for storage are configured separately in Cloudflare. A successful code deployment does not mean AWS/Azure credentials are configured or that live replication has been verified.
 
+## Healthcare workflow permissions
+
+| Capability | Admin | Doctor | Nurse | Patient |
+|---|---:|---:|---:|---:|
+| View workspace patient directory | Yes | Assigned patients | Assigned patients | Matching email record |
+| Create patient directory record | Yes | Yes | No | No |
+| Edit patient record | Yes | Assigned patients | No | No |
+| Archive patient record | Yes | No | No | No |
+| Submit access request | Yes | Yes | Yes | Yes |
+| Review access requests | Workspace | Assigned patients | Assigned patients (read-only) | Own requests |
+| Approve/reject access request | Yes | Assigned patients | No | No |
+| Create consent | Yes | No | No | No |
+| View/revoke consent | Workspace | Assigned patients (view) | Assigned patients (view) | Own patient record |
+| Submit privacy request | Yes | Yes | Yes | Yes |
+| Resolve privacy request | Yes | No | No | No |
+| View audit trail | Workspace | Own events | No | No |
+
+The role matrix describes the current demo implementation, not a legally validated access-control policy.
+
 ## Current functional scope and limitations
 
 - Login, registration and authenticated dashboard.
 - Cloud Vault UI, document listing, upload, download, delete, replication status and audit events.
-- Patients, Access Requests, Consent and Privacy Requests are visible as planned workspace modules but their data workflows are not implemented yet.
+- Patients: create, list, edit and archive administrative patient-directory records. Doctors and nurses see only assigned patients; patients see a matching contact-email record.
+- Access Requests: users can submit and cancel their own pending requests. The resource field must contain an existing document ID. Administrators can approve workspace requests; doctors can approve only requests linked to patients assigned to them. Approval creates an 8-hour grant for the requester to that exact document, and the document must belong to the same patient linked to the request. The download API enforces the grant.
+- Consent: administrators can record workspace consent grants with optional expiry. Patients can view consent linked to their patient record and revoke their own active consent; administrators can view and revoke workspace consent.
+- Privacy Requests: users can submit and cancel their own open requests. Administrators can review, complete or reject workspace requests; staff queues are limited to assigned patients.
+- The admin demo-seed action prepares four demo role accounts, two synthetic patient records, doctor/nurse assignments and example consent entries. The Command Center and patient portal are populated from workspace API data. The role controls are enforced in Worker API handlers as well as reflected in the frontend. These are prototype workflows and still require end-to-end tests against a disposable D1 database before release.
 - Dual-provider upload requires both AWS and Azure credentials. A partial provider result is recorded as partial; successful dual write is labelled replicated.
 - Existing MongoDB users/documents are not migrated. Existing users created in the old MongoDB system must register again.
 - Use only synthetic test files. This is an educational prototype, not a certified healthcare product, not DPDP-certified and not approved for real patient information.
 - No formal security review, malware scanning, MFA, email verification, account recovery, or production session hardening has been completed.
+- Document grants currently have a fixed 8-hour lifetime and are not yet integrated with consent enforcement, department policy or a full grant-revocation UI. Existing documents migrated before patient linkage have a null patient association and cannot be shared through the new patient-scoped request flow until re-uploaded or backfilled. Consent records are stored and revocable but are not yet enforced by the document policy engine. Privacy-request completion is an administrative status update, not an automated export, correction, or deletion of underlying data.
 - The 20 MB Worker-proxied upload path is intended for prototype testing; measure runtime limits and provider behaviour before production use.
 
 ## Repository layout
