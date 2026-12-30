@@ -54,11 +54,15 @@ GitHub Actions builds the React app, applies D1 migrations, and deploys the Work
 
 Worker secrets for storage are configured separately in Cloudflare. A successful code deployment does not mean AWS/Azure credentials are configured or that live replication has been verified.
 
-## Current functional scope and limitations
+## Healthcare workflow permissions\n\n| Capability | Admin | Doctor | Nurse | Patient |\n|---|---:|---:|---:|---:|\n| View workspace patient directory | Yes | Assigned patients | Assigned patients | Matching email record |\n| Create patient directory record | Yes | Yes | No | No |\n| Edit patient record | Yes | Assigned patients | No | No |\n| Archive patient record | Yes | No | No | No |\n| Submit access request | Yes | Yes | Yes | Yes |\n| Review access requests | Workspace | Assigned patients | Assigned patients (read-only) | Own requests |\n| Approve/reject access request | Yes | Assigned patients | No | No |\n| Create consent | Yes | No | No | No |\n| View/revoke consent | Workspace | Assigned patients (view) | Assigned patients (view) | Own patient record |\n| Submit privacy request | Yes | Yes | Yes | Yes |\n| Resolve privacy request | Yes | No | No | No |\n| View audit trail | Workspace | Own events | No | No |\n\nThe role matrix describes the current demo implementation, not a legally validated access-control policy.\n\n## Current functional scope and limitations
 
 - Login, registration and authenticated dashboard.
 - Cloud Vault UI, document listing, upload, download, delete, replication status and audit events.
-- Patients, Access Requests, Consent and Privacy Requests are visible as planned workspace modules but their data workflows are not implemented yet.
+- Patients: create, list, edit and archive administrative patient-directory records. Doctors and nurses see only assigned patients; patients see a matching contact-email record.
+- Access Requests: users can submit and cancel their own pending requests. Administrators can review the workspace queue; doctors and nurses are limited to requests linked to patients assigned to them. Administrators and assigned doctors can approve or reject.
+- Consent: administrators can record workspace consent grants with optional expiry. Patients can view consent linked to their patient record and revoke their own active consent; administrators can view and revoke workspace consent.
+- Privacy Requests: users can submit and cancel their own open requests. Administrators can review, complete or reject workspace requests; staff queues are limited to assigned patients.
+- The role controls are enforced in Worker API handlers as well as reflected in the frontend. These are prototype workflows and still require end-to-end tests against a disposable D1 database before release.
 - Dual-provider upload requires both AWS and Azure credentials. A partial provider result is recorded as partial; successful dual write is labelled replicated.
 - Existing MongoDB users/documents are not migrated. Existing users created in the old MongoDB system must register again.
 - Use only synthetic test files. This is an educational prototype, not a certified healthcare product, not DPDP-certified and not approved for real patient information.
