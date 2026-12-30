@@ -71,7 +71,8 @@ function CommandCenter({user,files,patients,storage,audit,accessRequests,consent
   <div className="cc-footnote">Signed in as {user.name} · {user.role.toUpperCase()} · Operational indicators are based on application data available to this account.</div>
  </div>;
 }
-\nfunction TeamRoles({api,setNotice,onAccountsChanged}){
+
+function TeamRoles({api,setNotice,onAccountsChanged}){
  const [users,setUsers]=useState([]),[busy,setBusy]=useState(false),[demoCredentials,setDemoCredentials]=useState([]);
  const load=async()=>{try{const d=await api("/users");setUsers(d.users||[])}catch(e){setNotice(e.message)}};
  useEffect(()=>{load()},[]);
