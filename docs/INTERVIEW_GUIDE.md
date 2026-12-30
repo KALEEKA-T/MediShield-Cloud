@@ -24,7 +24,7 @@ See [MEDISHIELD_2_0_BLUEPRINT.md](MEDISHIELD_2_0_BLUEPRINT.md) for the target ar
 ## Core engineering concepts to discuss
 
 - **RBAC and ABAC:** role is only the first check; workspace, patient assignment, purpose, consent, document classification and expiry further constrain access.
-- **Least privilege:** staff should only see the records required for their assigned work.
+- **Least privilege:** staff should only see the records required for their assigned work. Approved requests create an exact-document grant that expires after eight hours; the Worker checks it at download time.
 - **Multi-cloud resilience:** replication state must be verified, not inferred from a successful upload request. Partial failures need retries and reconciliation.
 - **Integrity:** SHA-256 checksums can detect whether provider copies differ.
 - **Auditability:** sensitive actions should record actor, role, purpose, target, outcome and timestamp.
@@ -34,7 +34,7 @@ See [MEDISHIELD_2_0_BLUEPRINT.md](MEDISHIELD_2_0_BLUEPRINT.md) for the target ar
 ## Current implementation versus target
 
 The repository contains a React frontend, Cloudflare Worker API, D1 migrations, role-aware healthcare workflow routes and AWS/Azure storage adapters. The current work is an evolving prototype. The following target capabilities still require implementation and end-to-end proof:
-- document-level permission grants enforced at download time;
+- grant revocation UI and configurable permission duration;
 - consent enforcement in the document authorization path;
 - encrypted document payloads and key-management/rotation design;
 - read-back checksum verification and resilient retry/reconciliation jobs;
@@ -52,9 +52,9 @@ Use synthetic data:
 3. Sign in as the patient and show the patient-only document/consent view.
 4. Submit a purpose-bound access request.
 5. Review the request as an authorised staff member and show the approval decision.
-6. Demonstrate that an unassigned staff account is denied access.
+6. Demonstrate that an unassigned doctor cannot approve a patient-linked request and that a user without a grant cannot download the document.
 7. Upload a synthetic document and inspect each provider's replication state.
-8. Show audit events and, once implemented, checksum verification and a simulated provider-failure recovery.
+8. Show audit events; checksum verification and simulated provider-failure recovery remain future work.
 
 ## Limitations to disclose
 
