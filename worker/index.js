@@ -49,7 +49,7 @@ async function azureRequest(env,method,key,body,contentType="application/octet-s
  headers.authorization="SharedKey "+account+":"+signature;return fetch(url,{method,headers,body:method==="PUT"?body:undefined});
 }
 async function audit(env,userId,action,documentId,details={}){
- await env.DB.prepare("INSERT INTO audit_events(user_id,workspace_id,action,document_id,details,created_at) SELECT id,workspace_id,?,?,?,?,? FROM users WHERE id=?").bind(action,documentId,JSON.stringify(details),new Date().toISOString(),userId).run();
+ await env.DB.prepare("INSERT INTO audit_events(user_id,workspace_id,action,document_id,details,created_at) SELECT id,workspace_id,?,?,?,? FROM users WHERE id=?").bind(action,documentId,JSON.stringify(details),new Date().toISOString(),userId).run();
 }
 const now=()=>new Date().toISOString();
 const clean=(v,max=500)=>String(v??"").trim().slice(0,max);
