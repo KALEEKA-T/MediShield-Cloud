@@ -1,6 +1,22 @@
-# MediShield Cloud
+# MediShield 2.0 — Secure Healthcare Data Infrastructure
 
-A Cloudflare-hosted educational prototype for secure identity and multi-cloud document workflows. The current implementation includes account registration/sign-in, a Cloud Vault UI, D1 metadata/audit storage, and server-side dual-provider object-storage adapters for AWS S3 and Azure Blob Storage.
+**MediShield** is an educational cybersecurity prototype for healthcare document protection, identity and access governance, patient consent, privacy workflows, security monitoring and multi-cloud resilience.
+
+The product direction is a **Zero-Trust, DPDP-aligned healthcare data protection platform** for a synthetic hospital environment. It is a security and governance layer around healthcare documents, not an electronic health-record system or clinical decision-support product.
+
+**Product and technical blueprint:** [docs/MEDISHIELD_2_0_BLUEPRINT.md](docs/MEDISHIELD_2_0_BLUEPRINT.md)
+
+## Product direction
+
+The target experience models a hospital with departments, staff, patients, patient assignments and sensitive documents. Access should be purpose-bound and checked against role, workspace, assignment, consent, expiry and approval. Document copies in AWS S3 and Azure Blob Storage should be encrypted, checksum-verified and recoverable after a provider failure.
+
+The target roles are hospital administrator, doctor, nurse, patient, medical records officer and security/compliance officer. The full role matrix, feature modules, architecture, delivery phases and acceptance criteria are documented in the blueprint.
+
+## Implementation status
+
+This repository contains an evolving prototype. Existing Cloudflare Worker, React, D1 and cloud-storage code is the starting point, not proof that every target capability is complete. The healthcare workflows and role controls are under active development. Live deployment, end-to-end role isolation, real-provider replication verification and independent security testing must be completed before describing the system as production-ready.
+
+**Demo safety:** use synthetic data only. The project is not DPDP-certified and must not process real patient or health information.
 
 ## Architecture
 
