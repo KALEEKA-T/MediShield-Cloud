@@ -129,3 +129,35 @@ test("Worker API rejects unauthenticated requests", async () => {
   assert.equal(response.status,401);
   f.raw.close();
 });
+
+
+test("Worker API denies staff access when the document grant has expired", async () => {
+  const f = await fixture();
+  f.raw.prepare("UPDATE document_access_grants SET expires_at=? WHERE id='grant-a'").run("2026-12-30T00:00:00.000Z");
+  const response = await call(f.env,f.users.doctor,"/api/files/d0ca");
+  assert.equal(response.status,403);
+  f.raw.close();
+});
+
+test("Worker API denies staff access when consent has expired", async () => {
+  const f = await fixture();
+  f.raw.prepare("UPDATE consents SET expires_at=? WHERE id='consent-a'").run("2026-12-30T00:00:00.000Z");
+  const response = await call(f.env,f.users.doctor,"/api/files/d0ca");
+  assert.equal(response.status,403);
+  f.raw.close();
+});
+
+test("Worker API blocks a non-admin from changing another user's role", async () => {
+  const f = await fixture();
+  const response = await call(f.env,f.users.doctor,"/api/users/"+f.users.patient.id+"/role","PATCH",{role:"admin"});
+  assert.equal(response.status,403);
+  f.raw.close();
+});
+
+test("Worker API reloads current role from the database instead of trusting stale token role", async () => {
+  const f = await fixture();
+  f.raw.prepare("UPDATE users SET role='patient' WHERE id=?").run(f.users.admin.id);
+  const response = await call(f.env,f.users.admin,"/api/users");
+  assert.equal(response.status,403);
+  f.raw.close();
+});
