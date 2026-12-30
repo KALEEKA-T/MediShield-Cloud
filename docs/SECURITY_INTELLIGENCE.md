@@ -4,7 +4,7 @@ This increment introduces application-telemetry ingestion and deterministic firs
 
 ## Event sources
 
-The Worker records successful document uploads and downloads. Authenticated staff may also submit allowlisted security events through `POST /api/security/events`. Each event is attributed to the authenticated actor and workspace; callers cannot choose another actor or workspace.
+The Worker records successful document uploads and downloads. Authenticated staff may also submit allowlisted security events through `POST /api/security/events`. Each event is attributed to the authenticated actor and workspace; callers cannot choose another actor or workspace. Submitted metadata is restricted to `replicationStatus`, `provider` and `reasonCode` string fields, each capped at 80 characters; unknown fields are discarded to reduce accidental sensitive-data capture.
 
 ## Initial detection rules
 
@@ -25,7 +25,7 @@ Thresholds are initial heuristics for testing and must be calibrated against cus
 
 - Telemetry is currently application-level only; no Wazuh, EDR, cloud audit log, network flow or threat-intelligence connector is included in this increment.
 - Detection is synchronous and rule-based; production scale needs queue-backed processing, deduplication, rate limits and alert delivery.
-- Audit/security-event retention, tamper resistance, export, evidence chain and privacy-safe metadata policies need design.
+- Audit/security-event retention, tamper resistance, export and evidence-chain controls still need design.
 - Add tenant-isolation and API authorization integration tests using disposable D1.
 - Add incident records, assignments, response playbooks and notification integrations.
 - Calibrate thresholds with customer-approved test traffic; do not enable automated account blocking from these heuristics.
