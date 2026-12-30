@@ -22,6 +22,8 @@ jobs:
         run: npm run build
       - name: Check Cloudflare Worker JavaScript syntax
         run: node --check worker/index.js
+      - name: Run security detection tests
+        run: npm test
       - name: Validate D1 migrations locally
         run: npx wrangler@4 d1 migrations apply medishield-db --local
       - name: Apply D1 migrations and deploy Worker
