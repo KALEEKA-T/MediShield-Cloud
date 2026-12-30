@@ -4,9 +4,14 @@
 
 The product direction is a **Zero-Trust, DPDP-aligned healthcare data protection platform** for a synthetic hospital environment. It is a security and governance layer around healthcare documents, not an electronic health-record system or clinical decision-support product.
 
-**Product and technical blueprint:** [docs/MEDISHIELD_2_0_BLUEPRINT.md](docs/MEDISHIELD_2_0_BLUEPRINT.md)
+**Product and technical blueprint:** [docs/MEDISHIELD_2_0_BLUEPRINT.md](docs/MEDISHIELD_2_0_BLUEPRINT.md)  
+**Product and business model:** [docs/PRODUCT_AND_BUSINESS_MODEL.md](docs/PRODUCT_AND_BUSINESS_MODEL.md)
 
 ## Product direction
+
+The product strategy includes a free synthetic sandbox, a clinic package, a hospital package and an enterprise/MSSP tier as pricing hypotheses to validate with customer interviews. See the business model document; no commercial service or revenue is claimed yet.
+
+
 
 The target experience models a hospital with departments, staff, patients, patient assignments and sensitive documents. Access should be purpose-bound and checked against role, workspace, assignment, consent, expiry and approval. Document copies in AWS S3 and Azure Blob Storage should be encrypted, checksum-verified and recoverable after a provider failure.
 
@@ -14,7 +19,7 @@ The target roles are hospital administrator, doctor, nurse, patient, medical rec
 
 ## Implementation status
 
-This repository contains an evolving prototype. Existing Cloudflare Worker, React, D1 and cloud-storage code is the starting point, not proof that every target capability is complete. The healthcare workflows and role controls are under active development. Live deployment, end-to-end role isolation, real-provider replication verification and independent security testing must be completed before describing the system as production-ready.
+The primary landing page is a SOC-inspired Command Center built from authenticated workspace data: patient, document, replication, consent, privacy and audit indicators. It intentionally does not fabricate network traffic or threat scores. This repository remains an evolving prototype. Existing Cloudflare Worker, React, D1 and cloud-storage code is the starting point, not proof that every target capability is complete. The healthcare workflows and role controls are under active development. Live deployment, end-to-end role isolation, real-provider replication verification and independent security testing must be completed before describing the system as production-ready.
 
 **Demo safety:** use synthetic data only. The project is not DPDP-certified and must not process real patient or health information.
 
@@ -60,7 +65,7 @@ The AWS identity should be limited to the one bucket and required object actions
 
 ## Database
 
-D1 migrations create identity, document/audit, healthcare workflow, role/assignment and expiring document-grant tables. The latest migration is `0006_document_access_grants.sql`. GitHub Actions applies pending D1 migrations remotely before deploying the Worker.
+D1 migrations create identity, document/audit, healthcare workflow, role/assignment and expiring document-grant tables. The latest migrations are `0006_document_access_grants.sql` and `0007_document_patient_scope.sql`. GitHub Actions applies pending D1 migrations remotely before deploying the Worker.
 
 ## Deployment
 
