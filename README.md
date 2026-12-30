@@ -56,7 +56,24 @@ Worker secrets for storage are configured separately in Cloudflare. A successful
 
 ## Healthcare workflow permissions
 
-| Capability | Admin | Doctor | Nurse | Patient |\n|---|---:|---:|---:|---:|\n| View workspace patient directory | Yes | Assigned patients | Assigned patients | Matching email record |\n| Create patient directory record | Yes | Yes | No | No |\n| Edit patient record | Yes | Assigned patients | No | No |\n| Archive patient record | Yes | No | No | No |\n| Submit access request | Yes | Yes | Yes | Yes |\n| Review access requests | Workspace | Assigned patients | Assigned patients (read-only) | Own requests |\n| Approve/reject access request | Yes | Assigned patients | No | No |\n| Create consent | Yes | No | No | No |\n| View/revoke consent | Workspace | Assigned patients (view) | Assigned patients (view) | Own patient record |\n| Submit privacy request | Yes | Yes | Yes | Yes |\n| Resolve privacy request | Yes | No | No | No |\n| View audit trail | Workspace | Own events | No | No |\n\nThe role matrix describes the current demo implementation, not a legally validated access-control policy.\n\n## Current functional scope and limitations
+| Capability | Admin | Doctor | Nurse | Patient |
+|---|---:|---:|---:|---:|
+| View workspace patient directory | Yes | Assigned patients | Assigned patients | Matching email record |
+| Create patient directory record | Yes | Yes | No | No |
+| Edit patient record | Yes | Assigned patients | No | No |
+| Archive patient record | Yes | No | No | No |
+| Submit access request | Yes | Yes | Yes | Yes |
+| Review access requests | Workspace | Assigned patients | Assigned patients (read-only) | Own requests |
+| Approve/reject access request | Yes | Assigned patients | No | No |
+| Create consent | Yes | No | No | No |
+| View/revoke consent | Workspace | Assigned patients (view) | Assigned patients (view) | Own patient record |
+| Submit privacy request | Yes | Yes | Yes | Yes |
+| Resolve privacy request | Yes | No | No | No |
+| View audit trail | Workspace | Own events | No | No |
+
+The role matrix describes the current demo implementation, not a legally validated access-control policy.
+
+## Current functional scope and limitations
 
 - Login, registration and authenticated dashboard.
 - Cloud Vault UI, document listing, upload, download, delete, replication status and audit events.
