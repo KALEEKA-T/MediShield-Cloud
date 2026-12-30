@@ -14,7 +14,7 @@ The target architecture and delivery phases are documented in [MEDISHIELD_2_0_BL
 - Healthcare workflow tables are scoped to a workspace in the current D1 schema.
 - Patient-to-staff assignments support doctor/nurse scoping.
 - Access-request and privacy-request queues have role-aware visibility and decisions.
-- Consent records support expiry and revocation workflows.
+- Staff document listings and downloads check active, unexpired patient consent; approved grants must match the consent purpose. Patient access to their own linked documents is separate from staff consent.
 - AWS and Azure credentials are read from Cloudflare Worker secrets, not frontend code.
 - S3 uploads request server-side encryption (SSE-S3); Azure Blob Storage applies platform-managed encryption at rest.
 - Document download prefers AWS and falls back to Azure when the first provider is unavailable.
@@ -26,15 +26,15 @@ These controls are prototype features and have not been independently security-t
 
 - Browser bearer tokens are stored in sessionStorage. Replace with hardened HttpOnly, Secure, SameSite session cookies and CSRF protection before production-style use.
 - The demo role switcher is a convenience for demonstration only; it is not real identity federation or secure impersonation.
-- Access-request decisions currently record workflow state; they do not yet create document-level, purpose-bound grants.
-- Consent records are not yet enforced by a document policy engine.
+- Approved access requests create exact-document, eight-hour grants; staff download enforcement also checks patient assignment and active consent.
+- Consent is enforced in the current document-list and download handlers, but policy semantics still need comprehensive automated tests and independent review.
 - Privacy-request completion is not yet an automated export, correction or deletion of underlying records and cloud objects.
 - Document encryption, key rotation and key-management integration need a defined design and tests.
 - Add rate limiting, MFA, email verification, password reset, session revocation and abuse controls.
 - Upload type/size checks are basic; add file-signature inspection, malware scanning, quarantine, quotas and abuse controls.
 - Add read-back checksum verification, idempotent retry jobs and recovery tests for AWS/Azure partial failures.
 - Add tamper-evident audit verification, security alert rules and break-glass review.
-- Add automated authorization tests for all roles, workspaces, patient assignments and negative-access cases.
+- Add automated authorization tests for all roles, workspaces, patient assignments, consent purpose matching, consent expiry/revocation, grant expiry and negative-access cases.
 - Perform dependency review, threat modelling, penetration testing and legal/privacy review before any real deployment.
 
 ## Cloud configuration
