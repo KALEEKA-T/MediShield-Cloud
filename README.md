@@ -35,7 +35,7 @@ flowchart TD
 - `POST /api/register`, `POST /api/login`, authenticated `GET /api/me`
 - `GET /api/storage/status`
 - `GET /api/files`
-- `POST /api/files/upload` — dual write to S3 and Azure, 20 MB maximum, PDF/PNG/JPG/TXT
+- `POST /api/files/upload` — requires a patient record; dual write to S3 and Azure, 20 MB maximum, PDF/PNG/JPG/TXT
 - `GET /api/files/:id/download` — requires ownership or an active document grant; tries S3 first, then Azure
 - `DELETE /api/files/:id` — deletes from both providers and retains partial state when one provider fails
 - `GET /api/audit`
@@ -94,7 +94,7 @@ The role matrix describes the current demo implementation, not a legally validat
 - Login, registration and authenticated dashboard.
 - Cloud Vault UI, document listing, upload, download, delete, replication status and audit events.
 - Patients: create, list, edit and archive administrative patient-directory records. Doctors and nurses see only assigned patients; patients see a matching contact-email record.
-- Access Requests: users can submit and cancel their own pending requests. The resource field must contain an existing document ID. Administrators can approve workspace requests; doctors can approve only requests linked to patients assigned to them. Approval creates an 8-hour grant for the requester to that exact document, enforced by the download API.
+- Access Requests: users can submit and cancel their own pending requests. The resource field must contain an existing document ID. Administrators can approve workspace requests; doctors can approve only requests linked to patients assigned to them. Approval creates an 8-hour grant for the requester to that exact document, and the document must belong to the same patient linked to the request. The download API enforces the grant.
 - Consent: administrators can record workspace consent grants with optional expiry. Patients can view consent linked to their patient record and revoke their own active consent; administrators can view and revoke workspace consent.
 - Privacy Requests: users can submit and cancel their own open requests. Administrators can review, complete or reject workspace requests; staff queues are limited to assigned patients.
 - The role controls are enforced in Worker API handlers as well as reflected in the frontend. These are prototype workflows and still require end-to-end tests against a disposable D1 database before release.
@@ -102,7 +102,7 @@ The role matrix describes the current demo implementation, not a legally validat
 - Existing MongoDB users/documents are not migrated. Existing users created in the old MongoDB system must register again.
 - Use only synthetic test files. This is an educational prototype, not a certified healthcare product, not DPDP-certified and not approved for real patient information.
 - No formal security review, malware scanning, MFA, email verification, account recovery, or production session hardening has been completed.
-- Document grants currently have a fixed 8-hour lifetime and are not yet integrated with consent enforcement, department policy or a full grant-revocation UI. Consent records are stored and revocable but are not yet enforced by the document policy engine. Privacy-request completion is an administrative status update, not an automated export, correction, or deletion of underlying data.
+- Document grants currently have a fixed 8-hour lifetime and are not yet integrated with consent enforcement, department policy or a full grant-revocation UI. Existing documents migrated before patient linkage have a null patient association and cannot be shared through the new patient-scoped request flow until re-uploaded or backfilled. Consent records are stored and revocable but are not yet enforced by the document policy engine. Privacy-request completion is an administrative status update, not an automated export, correction, or deletion of underlying data.
 - The 20 MB Worker-proxied upload path is intended for prototype testing; measure runtime limits and provider behaviour before production use.
 
 ## Repository layout
