@@ -39,6 +39,10 @@ Use synthetic records and a disposable test environment.
 
 ## Important limitations
 
+- Approving an access request currently records the decision only; it does not grant document-level permissions.
+- Consent records are stored and can be revoked, but they are not yet checked by a document-access policy engine.
+- Completing a privacy request updates its workflow status and note; it does not automatically export, correct, or delete underlying data.
+
 - The demo role switcher is a prototype convenience, not a production impersonation feature.
 - The application has not completed a formal security assessment, penetration test, privacy impact assessment, or legal compliance review.
 - Do not enter real patient data. Use synthetic test data only.
