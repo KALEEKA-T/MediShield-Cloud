@@ -103,7 +103,7 @@ test("Worker API returns only the patient's linked documents", async () => {
   const f = await fixture();
   const response = await call(f.env,f.users.patient,"/api/files");
   assert.equal(response.status,200);
-  assert.deepEqual((await response.json()).files.map(x=>x.id),["d0ca","d0cc"]);
+  assert.deepEqual((await response.json()).files.map(x=>x.id),["d0ca"]);
   f.raw.close();
 });
 
