@@ -24,7 +24,7 @@ See [MEDISHIELD_2_0_BLUEPRINT.md](MEDISHIELD_2_0_BLUEPRINT.md) for the target ar
 ## Core engineering concepts to discuss
 
 - **RBAC and ABAC:** role is only the first check; workspace, patient assignment, purpose, consent, document classification and expiry further constrain access.
-- **Least privilege:** staff should only see the records required for their assigned work. Approved requests create an exact-document grant that expires after eight hours; the Worker checks it at download time.
+- **Least privilege:** uploads are linked to a patient record; doctors can upload only for assigned patients. Approved requests create an exact-document grant for the same patient that expires after eight hours; the Worker checks it at download time.
 - **Multi-cloud resilience:** replication state must be verified, not inferred from a successful upload request. Partial failures need retries and reconciliation.
 - **Integrity:** SHA-256 checksums can detect whether provider copies differ.
 - **Auditability:** sensitive actions should record actor, role, purpose, target, outcome and timestamp.
@@ -50,10 +50,10 @@ Use synthetic data:
 1. Sign in as hospital administrator and create demo departments and staff.
 2. Create a fictional patient and assign a doctor and nurse.
 3. Sign in as the patient and show the patient-only document/consent view.
-4. Submit a purpose-bound access request.
-5. Review the request as an authorised staff member and show the approval decision.
+4. Upload a synthetic document linked to the patient and copy its document ID from Cloud Vault.
+5. Submit an access request for that patient and exact document ID, then approve it as an administrator or assigned doctor.
 6. Demonstrate that an unassigned doctor cannot approve a patient-linked request and that a user without a grant cannot download the document.
-7. Upload a synthetic document and inspect each provider's replication state.
+7. Sign in as the requester and verify that the approved grant permits download of that document for eight hours.
 8. Show audit events; checksum verification and simulated provider-failure recovery remain future work.
 
 ## Limitations to disclose
