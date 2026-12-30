@@ -39,8 +39,8 @@ Use synthetic records and a disposable test environment.
 
 ## Important limitations
 
-- Approving an access request currently records the decision only; it does not grant document-level permissions.
-- Consent records are stored and can be revoked, but they are not yet checked by a document-access policy engine.
+- Approved access requests create an eight-hour document grant; the document download path checks the grant, patient assignment and active consent. Grant revocation UI and configurable duration remain outstanding.
+- Consent purpose matching currently requires the approved grant purpose to exactly match an active consent purpose. This policy needs broader scenario tests and customer/legal review.
 - Completing a privacy request updates its workflow status and note; it does not automatically export, correct, or delete underlying data.
 
 - The demo role switcher is a prototype convenience, not a production impersonation feature.

@@ -1,0 +1,255 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
+import { dirname, resolve } from "node:path";
+import worker from "../worker/index.js";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const migrationFiles = [
+  "0001_create_users.sql", "0002_documents_and_audit.sql",
+  "0003_workspace_modules.sql", "0004_role_based_access.sql",
+  "0005_patient_assignments.sql", "0006_document_access_grants.sql",
+  "0007_document_patient_scope.sql"
+];
+const secret = "integration-test-secret-never-used-in-production";
+const stamp = "2026-12-31T12:00:00.000Z";
+
+class D1Statement {
+  constructor(db, sql) { this.db = db; this.sql = sql; this.params = []; }
+  bind(...params) { this.params = params; return this; }
+  first() { return this.db.prepare(this.sql).get(...this.params) ?? null; }
+  all() { return { results: this.db.prepare(this.sql).all(...this.params), success: true }; }
+  run() {
+    const result = this.db.prepare(this.sql).run(...this.params);
+    return { success: true, meta: { changes: Number(result.changes), last_row_id: Number(result.lastInsertRowid) } };
+  }
+}
+class D1Database {
+  constructor(db) { this.db = db; }
+  prepare(sql) { return new D1Statement(this.db, sql); }
+}
+
+function token(user) {
+  const encode = value => Buffer.from(value).toString("base64url");
+  const head = encode(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+  const payload = encode(JSON.stringify({
+    sub: String(user.id), email: user.email, name: user.name, role: user.role,
+    workspace_id: user.workspace_id, iat: Math.floor(Date.now()/1000),
+    exp: Math.floor(Date.now()/1000)+3600, iss: "medishield-cloud"
+  }));
+  return crypto.subtle.importKey("raw", new TextEncoder().encode(secret), {name:"HMAC",hash:"SHA-256"}, false, ["sign"])
+    .then(key => crypto.subtle.sign("HMAC", key, new TextEncoder().encode(head+"."+payload)))
+    .then(sig => head+"."+payload+"."+Buffer.from(sig).toString("base64url"));
+}
+
+async function fixture() {
+  const raw = new DatabaseSync(":memory:");
+  raw.exec("PRAGMA foreign_keys=ON");
+  for (const file of migrationFiles) raw.exec(readFileSync(resolve(root,"migrations",file),"utf8"));
+  const addUser = raw.prepare("INSERT INTO users(name,email,password_hash,password_salt,created_at,role,workspace_id) VALUES(?,?,?,?,?,?,?)");
+  const user = (name,email,role,workspace) => {
+    const id = Number(addUser.run(name,email,"unused","unused",stamp,role,workspace).lastInsertRowid);
+    return {id,name,email,role,workspace_id:workspace};
+  };
+  const admin = user("Admin A","admin.a@test.invalid","admin","workspace-a");
+  const doctor = user("Doctor A","doctor.a@test.invalid","doctor","workspace-a");
+  const nurse = user("Nurse A","nurse.a@test.invalid","nurse","workspace-a");
+  const patient = user("Patient A","patient.a@test.invalid","patient","workspace-a");
+  const otherAdmin = user("Admin B","admin.b@test.invalid","admin","workspace-b");
+  raw.prepare("INSERT INTO patients(id,user_id,workspace_id,patient_ref,display_name,contact_email,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
+    .run("patient-a",admin.id,"workspace-a","A-001","Synthetic Patient A",patient.email,stamp,stamp);
+  raw.prepare("INSERT INTO patients(id,user_id,workspace_id,patient_ref,display_name,contact_email,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
+    .run("patient-b",otherAdmin.id,"workspace-b","B-001","Synthetic Patient B","patient.b@test.invalid",stamp,stamp);
+  const addDoc = raw.prepare("INSERT INTO documents(id,user_id,workspace_id,patient_id,name,object_key,mime_type,size_bytes,replication_status,aws_status,azure_status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)");
+  addDoc.run("d0ca",admin.id,"workspace-a","patient-a","a.pdf","a/d0ca","application/pdf",100,"replicated","stored","stored",stamp);
+  addDoc.run("d0cb",otherAdmin.id,"workspace-b","patient-b","b.pdf","b/d0cb","application/pdf",100,"replicated","stored","stored",stamp);
+  raw.prepare("INSERT INTO patient_assignments(id,patient_id,staff_user_id,assigned_by,status,created_at) VALUES(?,?,?,?,?,?)")
+    .run("assignment-a","patient-a",doctor.id,admin.id,"active",stamp);
+  raw.prepare("INSERT INTO patient_assignments(id,patient_id,staff_user_id,assigned_by,status,created_at) VALUES(?,?,?,?,?,?)")
+    .run("assignment-nurse","patient-a",nurse.id,admin.id,"active",stamp);
+  raw.prepare("INSERT INTO consents(id,user_id,workspace_id,patient_id,grantee,purpose,data_scope,status,granted_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?)")
+    .run("consent-a",admin.id,"workspace-a","patient-a","Care team","Treatment","Synthetic document","active",stamp,"2027-01-31T00:00:00.000Z");
+  raw.prepare("INSERT INTO access_requests(id,user_id,workspace_id,patient_id,requester,resource,purpose,status,requested_at) VALUES(?,?,?,?,?,?,?,?,?)")
+    .run("request-a",doctor.id,"workspace-a","patient-a","Doctor A","d0ca","Treatment","approved",stamp);
+  raw.prepare("INSERT INTO document_access_grants(id,document_id,grantee_user_id,granted_by,access_request_id,purpose,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?)")
+    .run("grant-a","d0ca",doctor.id,admin.id,"request-a","Treatment",stamp,"2027-01-01T00:00:00.000Z");
+  raw.prepare("INSERT INTO access_requests(id,user_id,workspace_id,patient_id,requester,resource,purpose,status,requested_at) VALUES(?,?,?,?,?,?,?,?,?)")
+    .run("request-nurse",nurse.id,"workspace-a","patient-a","Nurse A","d0ca","Treatment","approved",stamp);
+  raw.prepare("INSERT INTO document_access_grants(id,document_id,grantee_user_id,granted_by,access_request_id,purpose,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?)")
+    .run("grant-nurse","d0ca",nurse.id,admin.id,"request-nurse","Treatment",stamp,"2027-01-01T00:00:00.000Z");
+  const env = { DB: new D1Database(raw), JWT_SECRET: secret, ASSETS: { fetch: async () => new Response("asset") } };
+  return { raw, env, users: { admin, doctor, nurse, patient, otherAdmin } };
+}
+
+async function call(env, user, path, method="GET", body) {
+  const authorization = "Bearer "+await token(user);
+  return worker.fetch(new Request("https://medishield.test"+path, {
+    method, headers: { authorization, ...(body ? {"content-type":"application/json"} : {}) },
+    body: body ? JSON.stringify(body) : undefined
+  }), env);
+}
+
+test("Worker API returns only documents from the authenticated admin workspace", async () => {
+  const f = await fixture();
+  const response = await call(f.env,f.users.admin,"/api/files");
+  assert.equal(response.status,200);
+  assert.deepEqual((await response.json()).files.map(x=>x.id),["d0ca"]);
+  f.raw.close();
+});
+
+test("Worker API returns only the patient's linked documents", async () => {
+  const f = await fixture();
+  const response = await call(f.env,f.users.patient,"/api/files");
+  assert.equal(response.status,200);
+  assert.deepEqual((await response.json()).files.map(x=>x.id),["d0ca"]);
+  f.raw.close();
+});
+
+test("Worker API permits assigned doctor only with active consent and matching document grant", async () => {
+  const f = await fixture();
+  const response = await call(f.env,f.users.doctor,"/api/files");
+  assert.equal(response.status,200);
+  assert.deepEqual((await response.json()).files.map(x=>x.id),["d0ca"]);
+  f.raw.close();
+});
+
+test("Worker API denies a doctor after consent is revoked", async () => {
+  const f = await fixture();
+  f.raw.prepare("UPDATE consents SET status='revoked',revoked_at=? WHERE id='consent-a'").run(stamp);
+  const response = await call(f.env,f.users.doctor,"/api/files/d0ca");
+  assert.equal(response.status,403);
+  f.raw.close();
+});
+
+test("Worker API prevents cross-workspace document discovery", async () => {
+  const f = await fixture();
+  const response = await call(f.env,f.users.admin,"/api/files/d0cb");
+  assert.equal(response.status,404);
+  f.raw.close();
+});
+
+test("Worker API rejects unauthenticated requests", async () => {
+  const f = await fixture();
+  const response = await worker.fetch(new Request("https://medishield.test/api/files"),f.env);
+  assert.equal(response.status,401);
+  f.raw.close();
+});
+
+
+test("Worker API denies staff access when the document grant has expired", async () => {
+  const f = await fixture();
+  f.raw.prepare("UPDATE document_access_grants SET expires_at=? WHERE id='grant-a'").run("2026-12-30T00:00:00.000Z");
+  const response = await call(f.env,f.users.doctor,"/api/files/d0ca");
+  assert.equal(response.status,403);
+  f.raw.close();
+});
+
+test("Worker API denies staff access when consent has expired", async () => {
+  const f = await fixture();
+  f.raw.prepare("UPDATE consents SET expires_at=? WHERE id='consent-a'").run("2026-12-30T00:00:00.000Z");
+  const response = await call(f.env,f.users.doctor,"/api/files/d0ca");
+  assert.equal(response.status,403);
+  f.raw.close();
+});
+
+test("Worker API blocks a non-admin from changing another user's role", async () => {
+  const f = await fixture();
+  const response = await call(f.env,f.users.doctor,"/api/users/"+f.users.patient.id+"/role","PATCH",{role:"admin"});
+  assert.equal(response.status,403);
+  f.raw.close();
+});
+
+test("Worker API reloads current role from the database instead of trusting stale token role", async () => {
+  const f = await fixture();
+  f.raw.prepare("UPDATE users SET role='patient' WHERE id=?").run(f.users.admin.id);
+  const response = await call(f.env,f.users.admin,"/api/users");
+  assert.equal(response.status,403);
+  f.raw.close();
+});
+
+
+test("Worker API permits an assigned nurse with active consent and a matching grant", async () => {
+  const f = await fixture();
+  const response = await call(f.env,f.users.nurse,"/api/files");
+  assert.equal(response.status,200);
+  assert.deepEqual((await response.json()).files.map(x=>x.id),["d0ca"]);
+  f.raw.close();
+});
+
+test("Worker API denies a nurse after patient assignment is revoked", async () => {
+  const f = await fixture();
+  f.raw.prepare("UPDATE patient_assignments SET status='revoked' WHERE id='assignment-nurse'").run();
+  const response = await call(f.env,f.users.nurse,"/api/files/d0ca");
+  assert.equal(response.status,403);
+  f.raw.close();
+});
+
+test("Worker API denies staff when grant purpose does not match active consent", async () => {
+  const f = await fixture();
+  f.raw.prepare("UPDATE document_access_grants SET purpose='Research' WHERE id='grant-a'").run();
+  const response = await call(f.env,f.users.doctor,"/api/files/d0ca");
+  assert.equal(response.status,403);
+  f.raw.close();
+});
+
+test("Worker API denies document deletion by non-admin staff", async () => {
+  const f = await fixture();
+  f.raw.prepare("INSERT INTO documents(id,user_id,workspace_id,patient_id,name,object_key,mime_type,size_bytes,replication_status,aws_status,azure_status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").run("d0cc",f.users.doctor.id,"workspace-a","patient-a","staff-owned.pdf","a/d0cc","application/pdf",100,"replicated","stored","stored",stamp);
+  const response = await call(f.env,f.users.doctor,"/api/files/d0cc","DELETE");
+  assert.equal(response.status,403);
+  f.raw.close();
+});
+
+test("Worker API denies administrator deletion of a document they do not own", async () => {
+  const f = await fixture();
+  f.raw.prepare("INSERT INTO documents(id,user_id,workspace_id,patient_id,name,object_key,mime_type,size_bytes,replication_status,aws_status,azure_status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").run("d0cc",f.users.doctor.id,"workspace-a","patient-a","staff-owned.pdf","a/d0cc","application/pdf",100,"replicated","stored","stored",stamp);
+  const response = await call(f.env,f.users.admin,"/api/files/d0cc","DELETE");
+  assert.equal(response.status,403);
+  f.raw.close();
+});
+
+
+test("Worker API serves an authorized doctor download and records the audit event", async () => {
+  const f = await fixture();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("synthetic pdf bytes", { status: 200 });
+  try {
+    const env = { ...f.env, AWS_ACCESS_KEY_ID: "test-access-key", AWS_SECRET_ACCESS_KEY: "test-secret-key", AWS_REGION: "ap-south-2", AWS_S3_BUCKET: "synthetic-test-bucket" };
+    const response = await call(env, f.users.doctor, "/api/files/d0ca/download");
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), "synthetic pdf bytes");
+    assert.match(response.headers.get("content-disposition"), /attachment/);
+    const audit = f.raw.prepare("SELECT action,document_id FROM audit_events WHERE user_id=? ORDER BY id DESC LIMIT 1").get(f.users.doctor.id);
+    assert.equal(audit?.action, "download");
+    assert.equal(audit?.document_id, "d0ca");
+  } finally {
+    globalThis.fetch = originalFetch;
+    f.raw.close();
+  }
+});
+
+test("Worker API blocks the actual staff download endpoint after consent is revoked", async () => {
+  const f = await fixture();
+  f.raw.prepare("UPDATE consents SET status='revoked',revoked_at=? WHERE id='consent-a'").run(stamp);
+  const response = await call(f.env, f.users.doctor, "/api/files/d0ca/download");
+  assert.equal(response.status, 403);
+  f.raw.close();
+});
+
+test("Worker API allows a patient to download their own linked document after staff consent is revoked", async () => {
+  const f = await fixture();
+  f.raw.prepare("UPDATE consents SET status='revoked',revoked_at=? WHERE id='consent-a'").run(stamp);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("patient synthetic document", { status: 200 });
+  try {
+    const env = { ...f.env, AWS_ACCESS_KEY_ID: "test-access-key", AWS_SECRET_ACCESS_KEY: "test-secret-key", AWS_REGION: "ap-south-2", AWS_S3_BUCKET: "synthetic-test-bucket" };
+    const response = await call(env, f.users.patient, "/api/files/d0ca/download");
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), "patient synthetic document");
+  } finally {
+    globalThis.fetch = originalFetch;
+    f.raw.close();
+  }
+});
