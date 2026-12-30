@@ -1,6 +1,6 @@
 const WINDOW_MS = 15 *  60 * 1000;
 export function detectSecurityAlerts(events, current) {
-  const recent = events.filter(e => Date.parse(current.created_at) - Date.parse(e.created_at) <= WINDOW_MS && Date.parse(current.created_at) >= Date.parse(e.created_at));
+  const recent = [...events, current].filter(e => Date.parse(current.created_at) - Date.parse(e.created_at) <= WINDOW_MS && Date.parse(current.created_at) >= Date.parse(e.created_at));
   const actorEvents = recent.filter(e => String(e.actor_user_id) === String(current.actor_user_id));
   const denied = actorEvents.filter(e => e.outcome === "denied");
   const downloads = actorEvents.filter(e => e.event_type === "document.download" && e.outcome === "success");
