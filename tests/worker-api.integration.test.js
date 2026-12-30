@@ -91,6 +91,38 @@ async function call(env, user, path, method="GET", body) {
   }), env);
 }
 
+test("Worker API lets an admin assign an unlinked document to an active patient and audits it", async () => {
+  const f = await fixture();
+  f.raw.prepare("UPDATE documents SET patient_id=NULL WHERE id='d0ca'").run();
+  const response = await call(f.env,f.users.admin,"/api/files/d0ca/patient","PATCH",{patientId:"patient-a"});
+  assert.equal(response.status,200);
+  const body = await response.json();
+  assert.equal(body.patient.patient_ref,"A-001");
+  const doc = f.raw.prepare("SELECT patient_id FROM documents WHERE id='d0ca'").get();
+  assert.equal(doc.patient_id,"patient-a");
+  const audit = f.raw.prepare("SELECT action,document_id,details FROM audit_events WHERE user_id=? ORDER BY id DESC LIMIT 1").get(f.users.admin.id);
+  assert.equal(audit.action,"document.patient_assigned");
+  assert.equal(audit.document_id,"d0ca");
+  assert.match(audit.details,/A-001/);
+  f.raw.close();
+});
+
+test("Worker API denies non-admin users from assigning documents to patients", async () => {
+  const f = await fixture();
+  f.raw.prepare("UPDATE documents SET patient_id=NULL WHERE id='d0ca'").run();
+  const response = await call(f.env,f.users.doctor,"/api/files/d0ca/patient","PATCH",{patientId:"patient-a"});
+  assert.equal(response.status,403);
+  f.raw.close();
+});
+
+test("Worker API prevents assigning a document to a patient in another workspace", async () => {
+  const f = await fixture();
+  f.raw.prepare("UPDATE documents SET patient_id=NULL WHERE id='d0ca'").run();
+  const response = await call(f.env,f.users.admin,"/api/files/d0ca/patient","PATCH",{patientId:"patient-b"});
+  assert.equal(response.status,404);
+  f.raw.close();
+});
+
 test("Worker API returns only documents from the authenticated admin workspace", async () => {
   const f = await fixture();
   const response = await call(f.env,f.users.admin,"/api/files");
