@@ -1,29 +1,61 @@
-# Security Notes
+# MediShield 2.0 — Security Notes
 
-## Current controls
+## Security direction
+
+MediShield is being developed as an educational Zero-Trust healthcare data protection and governance prototype. The product is not DPDP-certified and is not approved for real patient information. Use synthetic records and documents only.
+
+The target architecture and delivery phases are documented in [MEDISHIELD_2_0_BLUEPRINT.md](MEDISHIELD_2_0_BLUEPRINT.md).
+
+## Current prototype controls
 
 - Registration stores salted PBKDF2-SHA-256 password hashes using Web Crypto.
 - Login issues HMAC-SHA-256 JWTs with a one-hour expiry.
-- D1 enforces unique emails and stores user-owned document metadata.
-- All document and audit API routes require a valid bearer token and scope records by user ID.
-- AWS and Azure credentials are read only from Cloudflare Worker secrets.
-- S3 uploads request server-side encryption (SSE-S3); Azure Blob Storage applies its platform-managed encryption at rest.
-- Download prefers AWS and falls back to Azure when the first provider is unavailable.
-- Delete attempts both providers, records per-provider outcomes and keeps a partial record if deletion is incomplete.
+- Authenticated Worker routes check user identity and role.
+- Healthcare workflow tables are scoped to a workspace in the current D1 schema.
+- Patient-to-staff assignments support doctor/nurse scoping.
+- Access-request and privacy-request queues have role-aware visibility and decisions.
+- Consent records support expiry and revocation workflows.
+- AWS and Azure credentials are read from Cloudflare Worker secrets, not frontend code.
+- S3 uploads request server-side encryption (SSE-S3); Azure Blob Storage applies platform-managed encryption at rest.
+- Document download prefers AWS and falls back to Azure when the first provider is unavailable.
+- Delete attempts both providers and records partial outcomes.
 
-## Required deployment secrets
+These controls are prototype features and have not been independently security-tested.
 
-`JWT_SECRET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `AWS_S3_BUCKET`, `AZURE_STORAGE_ACCOUNT`, `AZURE_STORAGE_KEY`, `AZURE_STORAGE_CONTAINER`.
+## Important gaps before a realistic v1 demo
 
-Use dedicated least-privilege identities scoped to the target bucket/container. Never commit credentials, put them in frontend variables, or share them in chat.
+- Browser bearer tokens are stored in sessionStorage. Replace with hardened HttpOnly, Secure, SameSite session cookies and CSRF protection before production-style use.
+- The demo role switcher is a convenience for demonstration only; it is not real identity federation or secure impersonation.
+- Access-request decisions currently record workflow state; they do not yet create document-level, purpose-bound grants.
+- Consent records are not yet enforced by a document policy engine.
+- Privacy-request completion is not yet an automated export, correction or deletion of underlying records and cloud objects.
+- Document encryption, key rotation and key-management integration need a defined design and tests.
+- Add rate limiting, MFA, email verification, password reset, session revocation and abuse controls.
+- Upload type/size checks are basic; add file-signature inspection, malware scanning, quarantine, quotas and abuse controls.
+- Add read-back checksum verification, idempotent retry jobs and recovery tests for AWS/Azure partial failures.
+- Add tamper-evident audit verification, security alert rules and break-glass review.
+- Add automated authorization tests for all roles, workspaces, patient assignments and negative-access cases.
+- Perform dependency review, threat modelling, penetration testing and legal/privacy review before any real deployment.
 
-## Important limitations
+## Cloud configuration
 
-- Browser bearer tokens are stored in sessionStorage; prefer HttpOnly, Secure, SameSite cookies with CSRF protection for a hardened production session.
-- Add rate limiting, MFA, email verification, password reset and account recovery.
-- Upload type/size checks are basic; add malware scanning, content inspection, quotas and abuse controls.
-- The API currently proxies file bytes through a Worker and should be load-tested under the selected Workers plan.
-- Provider adapter behaviour and replication recovery must be integration-tested against real AWS and Azure resources before relying on it.
-- The Patients, Access Requests, Consent and Privacy Requests screens are not yet backed by persistent workflows.
-- No formal threat model, independent penetration test, legal review or compliance assessment has been completed.
-- Educational prototype only. No DPDP compliance or production-readiness claim. Never upload real patient or health information.
+Cloudflare Worker secrets may include:
+- `JWT_SECRET`
+- `AWS_ACCESS_KEY_ID`
+- `AWS_SECRET_ACCESS_KEY`
+- `AWS_REGION`
+- `AWS_S3_BUCKET`
+- `AZURE_STORAGE_ACCOUNT`
+- `AZURE_STORAGE_KEY`
+- `AZURE_STORAGE_CONTAINER`
+
+Use dedicated least-privilege identities scoped to the target bucket/container. Never commit credentials, put them in frontend variables, or share them in chat. Check cloud-provider billing and free-tier limits before creating or enabling resources.
+
+## Security testing principles
+
+- Use a disposable D1 database and synthetic test identities.
+- Test both allowed and denied operations for every role.
+- Test cross-workspace, unassigned-patient, expired-consent, revoked-grant and expired-session cases.
+- Test object integrity and provider recovery using controlled failures.
+- Confirm that every privileged action and denied sensitive request creates an appropriate audit/security event.
+- Do not use real patient records, medical documents or personal health information in the student demo.
