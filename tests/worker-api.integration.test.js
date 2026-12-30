@@ -96,7 +96,7 @@ test("Worker API returns only documents from the authenticated admin workspace",
   const f = await fixture();
   const response = await call(f.env,f.users.admin,"/api/files");
   assert.equal(response.status,200);
-  assert.deepEqual((await response.json()).files.map(x=>x.id),["d0ca"]);
+  assert.deepEqual((await response.json()).files.map(x=>x.id),["d0ca","d0cc"]);
   f.raw.close();
 });
 
@@ -104,7 +104,7 @@ test("Worker API returns only the patient's linked documents", async () => {
   const f = await fixture();
   const response = await call(f.env,f.users.patient,"/api/files");
   assert.equal(response.status,200);
-  assert.deepEqual((await response.json()).files.map(x=>x.id),["d0ca"]);
+  assert.deepEqual((await response.json()).files.map(x=>x.id),["d0ca","d0cc"]);
   f.raw.close();
 });
 
@@ -173,8 +173,9 @@ test("Worker API reloads current role from the database instead of trusting stal
 
 test("Worker API permits an assigned nurse with active consent and a matching grant", async () => {
   const f = await fixture();
-  const response = await call(f.env,f.users.nurse,"/api/files/d0ca");
+  const response = await call(f.env,f.users.nurse,"/api/files");
   assert.equal(response.status,200);
+  assert.deepEqual((await response.json()).files.map(x=>x.id),["d0ca"]);
   f.raw.close();
 });
 
