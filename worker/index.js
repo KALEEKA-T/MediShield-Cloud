@@ -105,7 +105,13 @@ async function handleApi(request,env,url){
   try{const b=await request.json(),eventType=clean(b.eventType,60),outcome=clean(b.outcome,20),resourceId=clean(b.resourceId,80)||null;
    const allowed=["document.download","document.upload","document.delete","access.denied","auth.failed","consent.revoked","role.changed","integration.failure"];
    if(!allowed.includes(eventType)||!["success","denied","failure"].includes(outcome))return jsonError("Unsupported security event type or outcome.");
-   const metadata=b.metadata&&typeof b.metadata==="object"&&!Array.isArray(b.metadata)?b.metadata:{};
+   // Keep telemetry metadata deliberately small and non-identifying. Unknown keys are discarded.
+   const inputMetadata=b.metadata&&typeof b.metadata==="object"&&!Array.isArray(b.metadata)?b.metadata:{};
+   const metadata={};
+   for(const key of ["replicationStatus","provider","reasonCode"]){
+    if(typeof inputMetadata[key]==="string")metadata[key]=clean(inputMetadata[key],80);
+   }
+   if(enc.encode(JSON.stringify(metadata)).byteLength>512)return jsonError("Security event metadata exceeds the allowed size.");
    const id=await recordSecurityEvent(env,claims,eventType,outcome,resourceId,metadata);
    await audit(env,claims.sub,"security_event."+eventType,resourceId,{outcome,eventId:id});
    return json({eventId:id,message:"Security event recorded and evaluated."},201);
