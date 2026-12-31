@@ -285,3 +285,15 @@ test("Worker API allows a patient to download their own linked document after st
     f.raw.close();
   }
 });
+
+
+test("Worker API health endpoint verifies database connectivity", async () => {
+  const f = await fixture();
+  const healthy = await worker.fetch(new Request("https://medishield.test/api/health"), f.env);
+  assert.equal(healthy.status, 200);
+  assert.deepEqual(await healthy.json(), { ok: true, service: "medishield-api", database: "reachable" });
+  const unavailable = await worker.fetch(new Request("https://medishield.test/api/health"), { ...f.env, DB: { prepare() { throw new Error("database unavailable"); } } });
+  assert.equal(unavailable.status, 503);
+  assert.deepEqual(await unavailable.json(), { ok: false, service: "medishield-api", database: "unavailable" });
+  f.raw.close();
+});
