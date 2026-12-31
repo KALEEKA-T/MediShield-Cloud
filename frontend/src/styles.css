@@ -120,3 +120,72 @@ table td b{color:#f7f1ff}
 .notice{background:#26204e;color:#c5f8ff;border:1px solid #55eaff44}
 .global-notice{border-color:#55eaff55}
 .app-footer,.panel footer{color:#a99bc9;border-color:#7651a044}
+
+
+/* MediShield refined aurora: balanced surfaces, muted navigation, soft spectrum accents */
+:root{
+ color-scheme:light;
+ --ms-page:#e8e7f0;
+ --ms-page-deep:#deddea;
+ --ms-surface:#f3f1f7;
+ --ms-surface-raised:#faf9fc;
+ --ms-sidebar:#29263e;
+ --ms-sidebar-soft:#353149;
+ --ms-ink:#25263d;
+ --ms-muted:#74738b;
+ --ms-line:#d8d5e3;
+ --ms-cyan:#238d9b;
+ --ms-violet:#7561a8;
+ --ms-pink:#bd6b9f;
+ --ms-shadow:0 10px 28px rgba(43,38,66,.07);
+}
+html,body{background:var(--ms-page)!important;color:var(--ms-ink)!important}
+.app-shell{background:linear-gradient(135deg,#e8e7f0 0%,#e2e1ec 55%,#e9e4ee 100%)!important}
+.main-area{color:var(--ms-ink)!important}
+.sidebar{background:linear-gradient(180deg,#302c46 0%,#29263e 100%)!important;border-right:1px solid #4b465f!important;box-shadow:5px 0 22px rgba(38,34,57,.08)!important}
+.sidebar .brand,.sidebar .brand span{color:#f4f1fa!important}
+.sidebar .brand b{background:linear-gradient(135deg,#75d9e5,#9b8bd0 65%,#d18bb9)!important;color:#29263e!important}
+.workspace-label{color:#aaa5bf!important}
+.sidebar nav button,.logout{color:#d2cede!important}
+.sidebar nav button span{color:#aaa6c2!important}
+.sidebar nav button:hover{background:#413b56!important;color:#fff!important}
+.sidebar nav button.active{background:#49435e!important;color:#9de5eb!important;box-shadow:inset 3px 0 #67c9d5!important}
+.sidebar nav button.active span{color:#9de5eb!important}
+.sidebar-bottom{border-color:#ffffff20!important}
+.avatar{background:#51496b!important;color:#b6edf0!important}
+.user-chip b{color:#f4f1fa!important}.user-chip small{color:#b9b3ca!important}
+.topbar{background:rgba(232,231,240,.94)!important;border-color:var(--ms-line)!important}
+.topbar small,.welcome-row small,.module-heading small,.cc-hero small,.cc-panel-head small{color:var(--ms-cyan)!important}
+.topbar h2,.welcome-row h1,.vault-toolbar h1,.module-heading h1,.cc-hero h1{color:var(--ms-ink)!important}
+.topbar .secure-pill{background:#dceff0!important;border-color:#c5e2e5!important;color:#347c87!important}
+.panel,.surface,.stat-card,.cc-panel,.cc-metric,.module-form{background:var(--ms-surface-raised)!important;border:1px solid var(--ms-line)!important;box-shadow:var(--ms-shadow)!important;color:var(--ms-ink)!important}
+.panel h2,.section-head h3,.stat-card strong,.cc-metric strong,.cc-panel-head h3,.form-head h3{color:var(--ms-ink)!important}
+.panel>p,.welcome-row p,.vault-toolbar p,.module-heading p,.section-head p,.stat-card small,.stat-card p,.cc-hero p,.cc-metric small,.cc-metric span,.cc-provider small,.cc-event small,.cc-integrity>small{color:var(--ms-muted)!important}
+.panel>small{color:var(--ms-violet)!important}
+.panel input,.search-input,.upload-controls select,.account-switcher select,.module-form input,.module-form textarea,.module-form select{background:#eeedf4!important;border:1px solid #d6d2e1!important;color:var(--ms-ink)!important}
+.panel input:focus{border-color:#70bfc9!important;box-shadow:0 0 0 3px #70bfc922!important}
+.tabs{background:#e7e5ef!important}.tabs button{color:#77748c!important}.tabs .sel{background:#d7d3e6!important;color:#51466f!important}
+.primary,.panel form button,.upload-button{background:linear-gradient(105deg,#65c3ce,#8b80bd 68%,#bd82ad)!important;color:#20223a!important;box-shadow:0 4px 12px #625b8420!important;border:0!important}
+.primary:hover,.panel form button:hover{filter:brightness(1.04)!important}
+.text-button{background:transparent!important;border:0!important;color:#477f91!important}
+.icon-button,.row-action,.secondary{background:#eeedf4!important;border:1px solid #d7d3e1!important;color:#56536f!important}
+.provider-row,.activity,.audit-row,.cc-provider,.cc-events .cc-event,.cc-queue{border-color:#e4e1eb!important}
+.provider-info b,.activity b,.cc-provider b,.cc-event b,.cc-queue b,.security-alert b{color:#38364f!important}
+.provider-info small,.activity small,.hint,.vault-note,.app-footer,.cc-disclaimer,.cc-footnote{color:#858198!important}
+.provider-mark{background:#dceff0!important;color:#397f8a!important}
+.activity-dot{background:#62b9c5!important;box-shadow:0 0 8px #62b9c533!important}
+.status.good,.cc-status.ok{background:#dff0e9!important;color:#397c68!important}
+.status.pending,.cc-status.warn{background:#f5ebdf!important;color:#967044!important}
+table th{color:#77748d!important;border-color:#dfdce8!important}
+table td{color:#66647c!important;border-color:#e7e4ed!important}
+table td b{color:#38364f!important}
+.cc-metric,.cc-panel{border-radius:15px!important}
+.cc-track,.cc-bar-row>div{background:#dfdce8!important}
+.cc-bar-row i{background:linear-gradient(90deg,#6e9ec6,#69c4c5)!important}
+.cc-live{background:#dff0ef!important;border-color:#cbe5e3!important;color:#397c80!important}
+.cc-panel-head button{background:#e8e5f0!important;border-color:#d8d3e4!important;color:#69608d!important}
+.notice,.global-notice{background:#e3eff0!important;border:1px solid #c8e0e2!important;color:#386d77!important}
+.security-alert{border-color:#e4e1eb!important}.security-alert p,.security-alert small{color:#7b788f!important}
+.security-alert select{background:#f3f1f7!important;border-color:#d8d5e3!important;color:#38364f!important}
+.severity.low{background:#e1f0eb!important;color:#397c68!important}
+.app-footer{border-color:#d8d5e3!important}
