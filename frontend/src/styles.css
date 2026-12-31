@@ -312,3 +312,27 @@ table td b{color:#38364f!important}
  border-color:#cbdcc5!important;
  color:#365d40!important;
 }
+
+
+/* Full-viewport unified forest canvas for authentication */
+html,body{
+ min-height:100%;
+ background:#e9eee5!important;
+}
+.auth-shell{
+ width:100%!important;
+ max-width:none!important;
+ min-height:100vh!important;
+ margin:0!important;
+ padding:0 max(38px,calc((100vw - 1240px)/2))!important;
+ background:linear-gradient(135deg,#e9eee5 0%,#e9eee5 52%,#e9eee5 100%)!important;
+}
+.auth-shell header{
+ width:100%;
+}
+.auth-grid{
+ width:100%;
+}
+@media(max-width:700px){
+ .auth-shell{padding:0 18px!important}
+}
