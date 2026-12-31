@@ -247,3 +247,68 @@ table td b{color:#38364f!important}
 .user-chip b{color:#f7f3e9!important}
 .user-chip small{color:#c0d0c0!important}
 .sidebar .logout{color:#e0e7dc!important}
+
+
+/* Forest theme for MediShield logo and authentication screen */
+.auth-shell{
+ background:
+  radial-gradient(ellipse at 12% 18%,rgba(132,164,119,.18),transparent 42%),
+  radial-gradient(ellipse at 88% 82%,rgba(174,145,98,.15),transparent 40%),
+  linear-gradient(135deg,#edf1e8 0%,#e6ece2 52%,#f1eee5 100%)!important;
+ color:#263b30!important;
+}
+.auth-shell header{border-color:#cbd7c7!important}
+.auth-shell header .brand{color:#244638!important}
+.auth-shell header .brand span{color:#54775b!important}
+.auth-shell header .brand b{
+ background:linear-gradient(135deg,#b9d8b1,#d7c5a2)!important;
+ color:#244638!important;
+ box-shadow:0 5px 14px rgba(36,70,56,.16)!important;
+}
+.auth-shell header>span,.auth-copy>small{color:#55785d!important}
+.auth-copy h1{color:#244638!important}
+.auth-copy h1 i{background:none!important;color:#668b69!important}
+.auth-copy p{color:#647568!important}
+.auth-tags span{
+ background:#e2eadd!important;
+ border:1px solid #cbd9c5!important;
+ color:#3f6549!important;
+}
+.auth-shell .panel{
+ background:linear-gradient(150deg,#fffefa 0%,#f5f3e9 100%)!important;
+ border:1px solid #d8dfd1!important;
+ box-shadow:0 22px 65px rgba(37,66,48,.12)!important;
+ color:#263b30!important;
+}
+.auth-shell .panel>small{color:#668b69!important}
+.auth-shell .panel h2{color:#244638!important}
+.auth-shell .panel>p,.auth-shell .switch{color:#718071!important}
+.auth-shell .tabs{background:#e8ede4!important}
+.auth-shell .tabs button{color:#637565!important}
+.auth-shell .tabs .sel{
+ background:#d5e2d0!important;
+ color:#31583d!important;
+}
+.auth-shell .panel label{color:#4f6553!important}
+.auth-shell .panel input{
+ background:#fbfcf8!important;
+ border:1px solid #d3ddcf!important;
+ color:#263b30!important;
+}
+.auth-shell .panel input:focus{
+ border-color:#789b76!important;
+ box-shadow:0 0 0 3px rgba(120,155,118,.18)!important;
+}
+.auth-shell .panel form button{
+ background:linear-gradient(105deg,#315b43,#244638)!important;
+ color:#fffdf5!important;
+ box-shadow:0 5px 16px rgba(36,70,56,.18)!important;
+}
+.auth-shell .panel form button:hover{background:#1d392f!important}
+.auth-shell .switch a{color:#426c4b!important}
+.auth-shell .panel footer{border-color:#e1e5dc!important;color:#899287!important}
+.auth-shell .notice{
+ background:#e5eee1!important;
+ border-color:#cbdcc5!important;
+ color:#365d40!important;
+}
