@@ -1,4 +1,5 @@
 import { canReadDocument } from "./access-policy.js";
+import { detectSecurityAlerts } from "./security-detection.js";
 const enc = new TextEncoder();
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 const b64u = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
@@ -49,6 +50,17 @@ async function azureRequest(env,method,key,body,contentType="application/octet-s
  const canonicalHeaders=Object.keys(headers).filter(k=>k.startsWith("x-ms-")).sort().map(k=>k.toLowerCase()+":"+headers[k].trim()+"\n").join(""),stringToSign=[method,"","",length,"",method==="PUT"?contentType:"","","","","","","",canonicalHeaders+azureCanonicalResource(account,container,key)].join("\n"),keyBytes=Uint8Array.from(atob(env.AZURE_STORAGE_KEY),c=>c.charCodeAt(0)),signature=btoa(String.fromCharCode(...await hmac(await importHmac(keyBytes),stringToSign)));
  headers.authorization="SharedKey "+account+":"+signature;return fetch(url,{method,headers,body:method==="PUT"?body:undefined});
 }
+async function recordSecurityEvent(env,claims,eventType,outcome,resourceId=null,metadata={}) {
+ const id=crypto.randomUUID(),createdAt=now();
+ await env.DB.prepare("INSERT INTO security_events(id,workspace_id,actor_user_id,event_type,resource_id,source,outcome,metadata,created_at) VALUES(?,?,?,?,?,'application',?,?,?)").bind(id,claims.workspace_id,claims.sub,eventType,resourceId,outcome,JSON.stringify(metadata),createdAt).run();
+ const since=new Date(Date.parse(createdAt)-15*60*1000).toISOString();
+ const recent=await env.DB.prepare("SELECT actor_user_id,event_type,outcome,created_at FROM security_events WHERE workspace_id=? AND actor_user_id=? AND created_at>=? ORDER BY created_at DESC LIMIT 100").bind(claims.workspace_id,claims.sub,since).all();
+ for(const alert of detectSecurityAlerts(recent.results||[],{actor_user_id:claims.sub,event_type:eventType,outcome,created_at:createdAt})) {
+  const duplicate=await env.DB.prepare("SELECT id FROM security_alerts WHERE workspace_id=? AND rule_id=? AND actor_user_id=? AND status IN ('open','investigating') AND created_at>=? LIMIT 1").bind(claims.workspace_id,alert.rule_id,claims.sub,since).first();
+  if(!duplicate) await env.DB.prepare("INSERT INTO security_alerts(id,workspace_id,rule_id,severity,title,description,actor_user_id,event_id,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?, 'open',?,?)").bind(crypto.randomUUID(),claims.workspace_id,alert.rule_id,alert.severity,alert.title,alert.description,claims.sub,id,createdAt,createdAt).run();
+ }
+ return id;
+}
 async function audit(env,userId,action,documentId,details={}){
  await env.DB.prepare("INSERT INTO audit_events(user_id,workspace_id,action,document_id,details,created_at) SELECT id,workspace_id,?,?,?,? FROM users WHERE id=?").bind(action,documentId,JSON.stringify(details),new Date().toISOString(),userId).run();
 }
@@ -90,6 +102,38 @@ async function handleApi(request,env,url){
  if(path==="/api/users/demo-switch"&&method==="POST"){if(!isAdmin)return deny();try{const b=await request.json(),targetId=Number(b.userId),target=await env.DB.prepare("SELECT id,name,email,role,workspace_id FROM users WHERE id=? AND workspace_id=?").bind(targetId,claims.workspace_id).first();const allowedDemo=target&&target.email.endsWith("@medishield.test")&&["doctor","nurse","patient"].includes(target.role),returnToAdmin=target&&target.id===Number(claims.sub)&&target.role==="admin";if(!target||(!allowedDemo&&!returnToAdmin))return jsonError("Only the current administrator or seeded demo accounts can be selected.",404);await audit(env,claims.sub,"demo.role_switched",String(target.id),{role:target.role,email:target.email});return json({token:await signToken(target,env.JWT_SECRET),user:{id:target.id,name:target.name,email:target.email,role:target.role}});}catch(e){console.error("Demo role switch failed",e);return jsonError("Unable to switch demo role.",500);}}
  const userRoleMatch=path.match(/^\/api\/users\/(\d+)\/role$/);
  if(userRoleMatch&&method==="PATCH"){if(!isAdmin)return deny();try{const b=await request.json(),nextRole=clean(b.role,20),targetId=Number(userRoleMatch[1]);if(!["admin","doctor","nurse","patient"].includes(nextRole))return jsonError("Choose admin, doctor, nurse or patient.");if(targetId===Number(claims.sub)&&nextRole!=="admin")return jsonError("You cannot remove your own administrator role.");const target=await env.DB.prepare("SELECT id,role FROM users WHERE id=? AND workspace_id=?").bind(targetId,claims.workspace_id).first();if(!target)return jsonError("User not found.",404);if(target.role==="admin"&&nextRole!=="admin"){const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE workspace_id=? AND role='admin'").bind(claims.workspace_id).first();if((count?.n||0)<=1)return jsonError("The workspace must retain at least one administrator.",409);}await env.DB.prepare("UPDATE users SET role=? WHERE id=? AND workspace_id=?").bind(nextRole,targetId,claims.workspace_id).run();await audit(env,claims.sub,"user.role_changed",String(targetId),{role:nextRole});return json({message:"User role updated.",userId:targetId,role:nextRole});}catch(e){console.error(e);return jsonError("Unable to update role.");}}
+ if(path==="/api/security/events"&&method==="POST"){
+  if(!isStaff)return deny();
+  try{const b=await request.json(),eventType=clean(b.eventType,60),outcome=clean(b.outcome,20),resourceId=clean(b.resourceId,80)||null;
+   const allowed=["document.download","document.upload","document.delete","access.denied","auth.failed","consent.revoked","role.changed","integration.failure"];
+   if(!allowed.includes(eventType)||!["success","denied","failure"].includes(outcome))return jsonError("Unsupported security event type or outcome.");
+   const input=b.metadata&&typeof b.metadata==="object"&&!Array.isArray(b.metadata)?b.metadata:{},metadata={};
+   for(const key of ["replicationStatus","provider","reasonCode"])if(typeof input[key]==="string")metadata[key]=clean(input[key],80);
+   const eventId=await recordSecurityEvent(env,claims,eventType,outcome,resourceId,metadata);
+   await audit(env,claims.sub,"security_event."+eventType,resourceId,{outcome,eventId});
+   return json({eventId,message:"Security event recorded and evaluated."},201);
+  }catch(e){console.error("Security event ingestion failed",e);return jsonError("Unable to record security event.",500);}
+ }
+ if(path==="/api/security/overview"&&method==="GET"){
+  if(!isAdmin)return deny();
+  const [events,alerts,counts]=await Promise.all([
+   env.DB.prepare("SELECT e.id,e.event_type,e.outcome,e.resource_id,e.metadata,e.created_at,u.name AS actor_name FROM security_events e LEFT JOIN users u ON u.id=e.actor_user_id WHERE e.workspace_id=? ORDER BY e.created_at DESC LIMIT 100").bind(claims.workspace_id).all(),
+   env.DB.prepare("SELECT a.id,a.rule_id,a.severity,a.title,a.description,a.status,a.created_at,a.updated_at,u.name AS actor_name FROM security_alerts a LEFT JOIN users u ON u.id=a.actor_user_id WHERE a.workspace_id=? ORDER BY a.created_at DESC LIMIT 100").bind(claims.workspace_id).all(),
+   env.DB.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN status IN ('open','investigating') THEN 1 ELSE 0 END) AS active FROM security_alerts WHERE workspace_id=?").bind(claims.workspace_id).first()
+  ]);
+  return json({events:events.results||[],alerts:alerts.results||[],counts:{total:counts?.total||0,active:counts?.active||0},source:"MediShield application telemetry"});
+ }
+ const alertMatch=path.match(/^\\/api\\/security\\/alerts\\/([a-f0-9-]+)$/i);
+ if(alertMatch&&method==="PATCH"){
+  if(!isAdmin)return deny();
+  let body;try{body=await request.json()}catch{return jsonError("Invalid request body.");}
+  const status=clean(body.status,20);
+  if(!["open","investigating","resolved","dismissed"].includes(status))return jsonError("Choose a valid alert status.");
+  const result=await env.DB.prepare("UPDATE security_alerts SET status=?,updated_at=? WHERE id=? AND workspace_id=?").bind(status,now(),alertMatch[1],claims.workspace_id).run();
+  if(!result.meta.changes)return jsonError("Security alert not found.",404);
+  await audit(env,claims.sub,"security_alert."+status,alertMatch[1]);
+  return json({message:"Security alert updated.",status});
+ }
  if(path==="/api/storage/status"&&method==="GET"){const ready=storageReady(env);return json({providers:{aws:{configured:ready.aws,region:ready.aws?env.AWS_REGION:null,bucketConfigured:!!env.AWS_S3_BUCKET},azure:{configured:ready.azure,accountConfigured:!!env.AZURE_STORAGE_ACCOUNT,containerConfigured:!!env.AZURE_STORAGE_CONTAINER}},replicationMode:"dual-write"});}
  if(path==="/api/files"&&method==="GET"){let rows;if(isAdmin){rows=await env.DB.prepare("SELECT d.id,d.name,d.mime_type,d.size_bytes,d.replication_status,d.aws_status,d.azure_status,d.created_at,p.patient_ref,p.display_name AS patient_name FROM documents d LEFT JOIN patients p ON p.id=d.patient_id WHERE d.workspace_id=? AND d.deleted_at IS NULL ORDER BY d.created_at DESC").bind(claims.workspace_id).all();}else if(role==="patient"){rows=await env.DB.prepare("SELECT d.id,d.name,d.mime_type,d.size_bytes,d.replication_status,d.aws_status,d.azure_status,d.created_at,p.patient_ref,p.display_name AS patient_name FROM documents d JOIN patients p ON p.id=d.patient_id WHERE d.workspace_id=? AND d.deleted_at IS NULL AND lower(p.contact_email)=lower(?) ORDER BY d.created_at DESC").bind(claims.workspace_id,claims.email).all();}else{rows=await env.DB.prepare("SELECT DISTINCT d.id,d.name,d.mime_type,d.size_bytes,d.replication_status,d.aws_status,d.azure_status,d.created_at,p.patient_ref,p.display_name AS patient_name FROM documents d JOIN patients p ON p.id=d.patient_id JOIN patient_assignments pa ON pa.patient_id=d.patient_id AND pa.staff_user_id=? AND pa.status='active' LEFT JOIN document_access_grants g ON g.document_id=d.id AND g.grantee_user_id=? AND g.revoked_at IS NULL AND g.expires_at>? JOIN consents c ON c.patient_id=d.patient_id AND c.workspace_id=d.workspace_id AND c.status='active' AND (c.expires_at IS NULL OR c.expires_at>?) AND (g.id IS NULL OR c.purpose=g.purpose) WHERE d.workspace_id=? AND d.deleted_at IS NULL AND (d.user_id=? OR g.id IS NOT NULL) ORDER BY d.created_at DESC").bind(claims.sub,claims.sub,now(),now(),claims.workspace_id,claims.sub).all();}return json({files:rows.results||[]});}
  if(path==="/api/files/upload"&&method==="POST"){if(!["admin","doctor"].includes(role))return deny();
