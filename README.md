@@ -44,6 +44,9 @@ flowchart TD
 - `GET /api/files/:id/download` — patient identity or, for staff, active assignment plus valid consent and document ownership or an unexpired grant; tries S3 first, then Azure
 - `DELETE /api/files/:id` — deletes from both providers and retains partial state when one provider fails
 - `GET /api/audit`
+- `POST /api/security/events` — staff-only allowlisted application telemetry ingestion.
+- `GET /api/security/overview` — administrator-only workspace events, detection alerts and counts.
+- `PATCH /api/security/alerts/:id` — administrator-only alert triage.
 
 Document listings are scoped by workspace and role: patients see matching patient records, staff see assigned-patient documents only when valid consent exists, and administrators can view workspace metadata. Staff downloads additionally require an active assignment, active unexpired consent and document ownership or a matching unexpired grant. Revoked or expired consent blocks staff downloads even if a grant remains active. Provider credentials stay in Worker secrets; never put them in frontend code or commit them.
 
@@ -65,7 +68,7 @@ The AWS identity should be limited to the one bucket and required object actions
 
 ## Database
 
-D1 migrations create identity, document/audit, healthcare workflow, role/assignment and expiring document-grant tables. The latest migrations are `0006_document_access_grants.sql` and `0007_document_patient_scope.sql`. GitHub Actions applies pending D1 migrations remotely before deploying the Worker.
+D1 migrations create identity, document/audit, healthcare workflow, role/assignment and expiring document-grant tables. The latest migrations include `0006_document_access_grants.sql`, `0007_document_patient_scope.sql` and `0008_security_intelligence.sql`. GitHub Actions applies pending D1 migrations remotely before deploying the Worker.
 
 ## Deployment
 
@@ -93,6 +96,10 @@ Worker secrets for storage are configured separately in Cloudflare. A successful
 | View audit trail | Workspace | Own events | No | No |
 
 The role matrix describes the current demo implementation, not a legally validated access-control policy.
+
+## Security Intelligence
+
+The prototype records selected application events and provides two deterministic detection rules: five denied actions by one account within 15 minutes, and twenty successful document downloads by one account within 15 minutes. Alerts are human-review signals, not proof of malicious activity. Telemetry is application-level only; there is no Wazuh/EDR agent, network IDS, external threat-intelligence feed, automated containment, alert delivery or tamper-evident evidence pipeline in this release. Thresholds require calibration and security review.
 
 ## Current functional scope and limitations
 
