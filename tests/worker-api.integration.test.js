@@ -329,14 +329,27 @@ test("Security Intelligence cannot expose another workspace events", async () =>
  assert.equal(data.events.length,0);
  f.raw.close();
 });
+
+test("Patient creation explicitly uses the authenticated workspace", async () => {
+ const f=await fixture();
+ const response=await call(f.env,f.users.admin,"/api/patients","POST",{patientRef:"WS-A-NEW",displayName:"Synthetic Workspace Patient",contactEmail:"workspace.patient@medishield.test"});
+ assert.equal(response.status,201);
+ const created=await response.json();
+ const stored=f.raw.prepare("SELECT workspace_id FROM patients WHERE id=?").get(created.patient.id);
+ assert.equal(stored.workspace_id,"workspace-a");
+ const visible=await call(f.env,f.users.admin,"/api/patients");
+ const data=await visible.json();
+ assert.ok(data.patients.some(p=>p.id===created.patient.id));
+ f.raw.close();
+});
 test("Security alert status updates are administrator-only and workspace-scoped", async () => {
  const f=await fixture();
  f.raw.prepare("INSERT INTO security_events(id,workspace_id,actor_user_id,event_type,outcome,metadata,created_at) VALUES(?,?,?,?,?,?,?)").run("event-a","workspace-a",f.users.doctor.id,"access.denied","denied","{}",stamp);
- f.raw.prepare("INSERT INTO security_alerts(id,workspace_id,rule_id,severity,title,description,actor_user_id,event_id,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)").run("alert-a","workspace-a","MS-ACCESS-001","high","Repeated access denials","Test",f.users.doctor.id,"event-a","open",stamp,stamp);
+ f.raw.prepare("INSERT INTO security_alerts(id,workspace_id,rule_id,severity,title,description,actor_user_id,event_id,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)").run("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","workspace-a","MS-ACCESS-001","high","Repeated access denials","Test",f.users.doctor.id,"event-a","open",stamp,stamp);
  const denied=await call(f.env,f.users.doctor,"/api/security/alerts/alert-a","PATCH",{status:"resolved"});
  assert.equal(denied.status,403);
  const ok=await call(f.env,f.users.admin,"/api/security/alerts/alert-a","PATCH",{status:"resolved"});
  assert.equal(ok.status,200);
- assert.equal(f.raw.prepare("SELECT status FROM security_alerts WHERE id='alert-a'").get().status,"resolved");
+ assert.equal(f.raw.prepare("SELECT status FROM security_alerts WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'").get().status,"resolved");
  f.raw.close();
 });
