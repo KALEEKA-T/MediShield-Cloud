@@ -56,7 +56,7 @@ const now=()=>new Date().toISOString();
 const clean=(v,max=500)=>String(v??"").trim().slice(0,max);
 async function handleApi(request,env,url){
  const method=request.method,path=url.pathname;
- if(path==="/api/health"&&method==="GET")return json({ok:true,service:"medishield-api",database:"configured"});
+ if(path==="/api/health"&&method==="GET"){try{await env.DB.prepare("SELECT 1 AS ok").first();return json({ok:true,service:"medishield-api",database:"reachable"});}catch(e){console.error("Database health check failed",e);return json({ok:false,service:"medishield-api",database:"unavailable"},503);}}
  if(path==="/api/register"&&method==="POST"){
   try{const body=await request.json(),name=clean(body.name,80),email=clean(body.email,254).toLowerCase(),password=String(body.password||"");
    if(!name||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||password.length<10||password.length>128)return jsonError("Provide a name, valid email and password of 10–128 characters.");
