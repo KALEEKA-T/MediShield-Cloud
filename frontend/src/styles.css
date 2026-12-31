@@ -218,3 +218,32 @@ table td b{color:#38364f!important}
 .user-chip b{color:#373246!important}
 .user-chip small{color:#786f60!important}
 .sidebar .logout{color:#5d5667!important}
+
+
+/* Botanical forest + warm walnut navigation palette */
+.sidebar{
+ background:linear-gradient(180deg,#244638 0%,#1d392f 100%)!important;
+ border-right:1px solid #365b49!important;
+ box-shadow:5px 0 22px rgba(35,55,43,.09)!important;
+}
+.sidebar .brand,.sidebar .brand span{color:#f4f0e6!important}
+.sidebar .brand b{
+ background:linear-gradient(135deg,#b9d8b1,#d5c39c)!important;
+ color:#263b30!important;
+}
+.workspace-label{color:#b8c9b6!important}
+.sidebar nav button,.logout{color:#e0e7dc!important}
+.sidebar nav button span{color:#b8c9b6!important}
+.sidebar nav button:hover{background:#345846!important;color:#fffdf5!important}
+.sidebar nav button.active{
+ background:linear-gradient(100deg,#d7c5a2,#c8b58d)!important;
+ color:#3b3428!important;
+ box-shadow:inset 3px 0 #9c8050!important;
+ font-weight:700!important;
+}
+.sidebar nav button.active span{color:#6d5838!important}
+.sidebar-bottom{border-color:#ffffff25!important}
+.avatar{background:#d7c5a2!important;color:#344b3c!important}
+.user-chip b{color:#f7f3e9!important}
+.user-chip small{color:#c0d0c0!important}
+.sidebar .logout{color:#e0e7dc!important}
