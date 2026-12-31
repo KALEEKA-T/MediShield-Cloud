@@ -75,3 +75,48 @@ table{min-width:650px}th{color:#708392;border-color:#e5ebef}td{color:#526b7b;bor
 .severity{display:inline-block;border-radius:20px;padding:5px 8px;font-size:8px;font-weight:800;letter-spacing:.5px}
 .severity.high,.severity.critical{background:#fff0ed;color:#b34738}.severity.medium{background:#fff4df;color:#93621a}.severity.low{background:#e8f5f1;color:#14756b}
 @media(max-width:650px){.security-alert{align-items:flex-start;flex-direction:column}.security-alert select{width:100%}}
+
+
+/* Cosmic spectrum theme — inspired by the supplied cyan, violet and magenta artwork */
+:root{
+ color-scheme:dark;
+ --cosmic-bg:#09051f;
+ --cosmic-panel:#160d35;
+ --cosmic-panel-2:#201044;
+ --cosmic-line:#49306d;
+ --cosmic-cyan:#55eaff;
+ --cosmic-pink:#ff58d6;
+ --cosmic-violet:#a66bff;
+}
+body{background:radial-gradient(ellipse at 82% 0%,#32105a 0%,transparent 38%),radial-gradient(ellipse at 8% 35%,#101d59 0%,transparent 36%),var(--cosmic-bg);color:#f5f0ff}
+.brand b{background:linear-gradient(135deg,var(--cosmic-cyan),#7b8cff,var(--cosmic-pink));color:#100725}
+.brand span,.auth-copy h1 i,.text-button,.topbar small,.welcome-row small,.file-icon{color:var(--cosmic-cyan)}
+.auth-shell header{border-color:#a66bff35}
+.auth-shell header>span,.auth-copy>small,.panel>small{color:var(--cosmic-pink)}
+.auth-copy h1 i{background:linear-gradient(90deg,var(--cosmic-cyan),var(--cosmic-pink));background-clip:text;-webkit-background-clip:text;color:transparent}
+.panel,.surface,.stat-card{background:linear-gradient(145deg,#1b1040,#120c2c);border-color:#7651a055;box-shadow:0 14px 42px #05001455}
+.sidebar{background:linear-gradient(180deg,#100829,#0b0822);border-color:#7651a044}
+.sidebar nav button.active{background:linear-gradient(100deg,#26316a,#4a185e);color:#75efff;box-shadow:inset 3px 0 var(--cosmic-cyan)}
+.sidebar nav button,.logout{color:#c0b4df}
+.workspace-label,.user-chip small,.section-head p,.stat-card small,.stat-card p,.provider-info small,.activity small,.hint,.vault-note{color:#a99bc9}
+.avatar,.provider-mark{background:#30205d;color:var(--cosmic-cyan)}
+.topbar{border-color:#7651a044}
+.topbar h2,.section-head h3,.stat-card strong,.panel h2{color:#f7f1ff}
+.secure-pill,.auth-tags span{border-color:#8055aa;color:#8deeff;background:#211344}
+.icon-button,.text-button,.row-action{border-color:#65458b;background:#21143f;color:#c8bcf0}
+.primary,.panel form button{background:linear-gradient(105deg,var(--cosmic-cyan),#8b7cff 52%,var(--cosmic-pink));color:#100725;box-shadow:0 5px 22px #8d4dff35}
+.panel input,.search-input,.tabs{background:#0e0926;border-color:#513b76;color:#fff}
+.panel input:focus{border-color:var(--cosmic-cyan);box-shadow:0 0 0 3px #55eaff20}
+.tabs .sel{background:linear-gradient(100deg,#26316a,#54205e);color:#fff}
+.switch a{color:var(--cosmic-cyan)}
+.provider-row,.activity,.audit-row,.sidebar-bottom{border-color:#7651a033}
+.activity-dot{background:var(--cosmic-pink);box-shadow:0 0 10px #ff58d688}
+.status.good{background:#123d55;color:#7cecff}
+.status.pending{background:#49204e;color:#ff9be8}
+table th{color:#9c8bc6;border-color:#7651a044}
+table td{color:#c8c0dd;border-color:#7651a033}
+table td b{color:#f7f1ff}
+.row-action.danger{color:#ff9aaf}
+.notice{background:#26204e;color:#c5f8ff;border:1px solid #55eaff44}
+.global-notice{border-color:#55eaff55}
+.app-footer,.panel footer{color:#a99bc9;border-color:#7651a044}
