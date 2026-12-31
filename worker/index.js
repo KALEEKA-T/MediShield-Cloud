@@ -123,7 +123,7 @@ async function handleApi(request,env,url){
   ]);
   return json({events:events.results||[],alerts:alerts.results||[],counts:{total:counts?.total||0,active:counts?.active||0},source:"MediShield application telemetry"});
  }
- const alertMatch=path.match(/^\\/api\\/security\\/alerts\\/([a-f0-9-]+)$/i);
+ const alertMatch=path.match(/^\/api\/security\/alerts\/([a-f0-9-]+)$/i);
  if(alertMatch&&method==="PATCH"){
   if(!isAdmin)return deny();
   let body;try{body=await request.json()}catch{return jsonError("Invalid request body.");}
