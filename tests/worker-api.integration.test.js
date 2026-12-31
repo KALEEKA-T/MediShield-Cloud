@@ -346,9 +346,9 @@ test("Security alert status updates are administrator-only and workspace-scoped"
  const f=await fixture();
  f.raw.prepare("INSERT INTO security_events(id,workspace_id,actor_user_id,event_type,outcome,metadata,created_at) VALUES(?,?,?,?,?,?,?)").run("event-a","workspace-a",f.users.doctor.id,"access.denied","denied","{}",stamp);
  f.raw.prepare("INSERT INTO security_alerts(id,workspace_id,rule_id,severity,title,description,actor_user_id,event_id,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)").run("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","workspace-a","MS-ACCESS-001","high","Repeated access denials","Test",f.users.doctor.id,"event-a","open",stamp,stamp);
- const denied=await call(f.env,f.users.doctor,"/api/security/alerts/alert-a","PATCH",{status:"resolved"});
+ const denied=await call(f.env,f.users.doctor,"/api/security/alerts/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","PATCH",{status:"resolved"});
  assert.equal(denied.status,403);
- const ok=await call(f.env,f.users.admin,"/api/security/alerts/alert-a","PATCH",{status:"resolved"});
+ const ok=await call(f.env,f.users.admin,"/api/security/alerts/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","PATCH",{status:"resolved"});
  assert.equal(ok.status,200);
  assert.equal(f.raw.prepare("SELECT status FROM security_alerts WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'").get().status,"resolved");
  f.raw.close();
