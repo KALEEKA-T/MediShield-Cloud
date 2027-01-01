@@ -11,7 +11,7 @@ const migrationFiles = [
   "0001_create_users.sql", "0002_documents_and_audit.sql",
   "0003_workspace_modules.sql", "0004_role_based_access.sql",
   "0005_patient_assignments.sql", "0006_document_access_grants.sql",
-  "0007_document_patient_scope.sql", "0008_security_intelligence.sql", "0009_auth_login_attempts.sql"
+  "0007_document_patient_scope.sql", "0008_security_intelligence.sql", "0009_auth_login_attempts.sql", "0010_privacy_request_actions.sql"
 ];
 const secret = "integration-test-secret-never-used-in-production";
 const stamp = "2026-12-31T12:00:00.000Z";
@@ -401,6 +401,22 @@ async function testPasswordHash(password) {
   const encode=b=>Buffer.from(b).toString("base64url");
   return {salt:encode(salt),hash:encode(bits)};
 }
+
+
+test("Privacy request case actions are admin-only, workspace-scoped and visible to the request owner", async () => {
+ const f=await fixture();
+ f.raw.prepare("INSERT INTO privacy_requests(id,user_id,workspace_id,patient_id,request_type,description,status,requested_at,updated_at) VALUES(?,?,?,?,?,?, 'pending',?,?)").run("privacy-a",f.users.patient.id,"workspace-a","patient-a","access_copy","Synthetic access-copy request",stamp,stamp);
+ const denied=await call(f.env,f.users.doctor,"/api/privacy-requests/privacy-a/actions","POST",{actionType:"identity_verified",note:"Reviewed demo identity evidence."});
+ assert.equal(denied.status,403);
+ const created=await call(f.env,f.users.admin,"/api/privacy-requests/privacy-a/actions","POST",{actionType:"identity_verified",note:"Reviewed synthetic demo identity evidence."});
+ assert.equal(created.status,201);
+ const owner=await call(f.env,f.users.patient,"/api/privacy-requests/privacy-a/actions");
+ assert.equal(owner.status,200);
+ assert.equal((await owner.json()).actions[0].action_type,"identity_verified");
+ const foreign=await call(f.env,f.users.otherAdmin,"/api/privacy-requests/privacy-a/actions");
+ assert.equal(foreign.status,404);
+ f.raw.close();
+});
 
 test("Login temporarily locks an email after five failed attempts and returns 429", async () => {
   const f=await fixture(), password="Correct-Horse-Battery-7";
