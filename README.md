@@ -141,3 +141,8 @@ Migration `0014_patient_departments.sql` adds an optional department to each pat
 ### Privacy-request fulfilment evidence
 
 Migration `0015_privacy_fulfilment_evidence.sql` adds workspace-scoped evidence records for access-copy, correction, deletion and portability outcomes. Administrators record an internal evidence reference, outcome note and independent verification attestation through `POST /api/privacy-requests/:id/fulfilment`; owners can view the recorded evidence. A request cannot be marked completed until matching evidence is marked verified. This is an evidence-gated workflow, not an automated export, source-record correction, deletion, or provider-object erasure engine. Do not put patient data in evidence references or notes; use synthetic demo data only.
+
+
+### Privacy access-copy / portability export
+
+For open access-copy and portability requests, the request owner (or a workspace administrator) can download a workspace-scoped JSON export through `GET /api/privacy-requests/:id/export`. It includes the linked patient administrative record, consent metadata, access-request history and document metadata, and emits an audit event. It intentionally excludes provider object keys and binary file contents; document contents remain available only through the authenticated Cloud Vault download flow. This is a structured prototype export, not a certified statutory portability package.
