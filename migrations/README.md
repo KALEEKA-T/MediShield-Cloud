@@ -15,3 +15,5 @@ The authentication throttling table (`0009_auth_login_attempts.sql`) tracks fail
 - `0010_privacy_request_actions.sql` adds workspace-scoped, append-only case-action records for privacy-request triage; actions are separate from request status and do not themselves fulfil access, correction, deletion or portability.
 
 - `0011_departments_and_staff.sql` adds workspace-scoped departments and an optional department assignment on staff/user accounts. Department membership is administrative metadata; patient assignments and existing document authorization remain independently enforced.
+
+- `0012_document_integrity.sql` adds a SHA-256 checksum and independent AWS/Azure verification timestamps to document metadata. Uploads now read back provider objects and compare checksums; administrators can re-check both stored copies with `POST /api/files/:id/verify`. This is object-level verification, not encryption-at-source or a retry queue.
