@@ -37,7 +37,7 @@ flowchart TD
 ## Implemented routes
 
 - `GET /api/health`
-- `POST /api/register`, `POST /api/login`, authenticated `GET /api/me`
+- `POST /api/register`, `POST /api/login`, authenticated `GET /api/me`; login applies a five-failure / 15-minute temporary email lockout and clears the counter on successful authentication.
 - `GET /api/storage/status`
 - `GET /api/files`
 - `POST /api/files/upload` — requires a patient record; dual write to S3 and Azure, 20 MB maximum, PDF/PNG/JPG/TXT
@@ -69,7 +69,7 @@ The AWS identity should be limited to the one bucket and required object actions
 
 ## Database
 
-D1 migrations create identity, document/audit, healthcare workflow, role/assignment and expiring document-grant tables. The latest migrations include `0006_document_access_grants.sql`, `0007_document_patient_scope.sql` and `0008_security_intelligence.sql`. GitHub Actions applies pending D1 migrations remotely before deploying the Worker.
+D1 migrations create identity, document/audit, healthcare workflow, role/assignment and expiring document-grant tables. The latest migrations include `0006_document_access_grants.sql`, `0007_document_patient_scope.sql`, `0008_security_intelligence.sql` and `0009_auth_login_attempts.sql`. GitHub Actions applies pending D1 migrations remotely before deploying the Worker.
 
 ## Deployment
 
