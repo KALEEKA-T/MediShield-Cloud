@@ -23,3 +23,5 @@ The authentication throttling table (`0009_auth_login_attempts.sql`) tracks fail
 - `0013_replication_jobs.sql` adds a workspace-scoped durable retry queue. Uploads enqueue each provider that failed checksum verification. A Cloudflare Cron Trigger runs every five minutes, retries due jobs with exponential backoff (5, 10, 20, 40, 60, 60 minutes), validates the source checksum, verifies the destination by read-back, and marks exhausted jobs dead. Administrators can inspect queue state at `GET /api/replication/jobs`. This is scheduled best-effort recovery; it is not a guarantee of provider availability.
 
 - Administrator recovery operations are exposed in the Cloud Vault queue panel. `POST /api/replication/jobs/:id/retry` resets a pending/dead job for the next scheduled execution; it does not run the provider copy inline.
+
+- `0014_patient_departments.sql` adds optional patient department membership and an index. A department assigned to a patient constrains staff visibility and document access to active assigned staff whose department matches. Existing patients with no department keep existing assignment-based behaviour.
