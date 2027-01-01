@@ -49,6 +49,7 @@ flowchart TD
 - `PATCH /api/security/alerts/:id` — administrator-only alert triage.
 - `POST /api/access-grants/:id/revoke` — administrator-only, workspace-scoped grant revocation; records an audit event and immediately removes the grant from subsequent authorization checks.
 - `GET /api/privacy-requests/:id/actions`, `POST /api/privacy-requests/:id/actions` — workspace-scoped case history; administrators can record identity-verification, evidence-review, owner-assignment, provider-check and case-note actions. These entries document triage only and do not execute data export, correction or deletion.
+- `GET /api/departments`, `POST /api/departments`, `PATCH /api/users/:id/department` — workspace-scoped department directory and administrator-controlled staff department assignment. Department membership is metadata and does not replace patient assignment or document authorization.
 
 Document listings are scoped by workspace and role: patients see matching patient records, staff see assigned-patient documents only when valid consent exists, and administrators can view workspace metadata. Staff downloads additionally require an active assignment, active unexpired consent and document ownership or a matching unexpired grant. Revoked or expired consent blocks staff downloads even if a grant remains active. Provider credentials stay in Worker secrets; never put them in frontend code or commit them.
 
@@ -70,7 +71,7 @@ The AWS identity should be limited to the one bucket and required object actions
 
 ## Database
 
-D1 migrations create identity, document/audit, healthcare workflow, role/assignment and expiring document-grant tables. The latest migrations include `0006_document_access_grants.sql`, `0007_document_patient_scope.sql`, `0008_security_intelligence.sql`, `0009_auth_login_attempts.sql` and `0010_privacy_request_actions.sql`. GitHub Actions applies pending D1 migrations remotely before deploying the Worker.
+D1 migrations create identity, document/audit, healthcare workflow, role/assignment and expiring document-grant tables. The latest migrations include `0006_document_access_grants.sql`, `0007_document_patient_scope.sql`, `0008_security_intelligence.sql`, `0009_auth_login_attempts.sql`, `0010_privacy_request_actions.sql` and `0011_departments_and_staff.sql`. GitHub Actions applies pending D1 migrations remotely before deploying the Worker.
 
 ## Deployment
 
