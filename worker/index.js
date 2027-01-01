@@ -79,8 +79,19 @@ async function handleApi(request,env,url){
  }
  if(path==="/api/login"&&method==="POST"){
   try{const body=await request.json(),email=clean(body.email,254).toLowerCase(),password=String(body.password||"");if(!email||!password)return jsonError("Email and password are required.");
+   const attempt=await env.DB.prepare("SELECT failed_count,window_started_at,locked_until FROM auth_login_attempts WHERE email=?").bind(email).first();
+   const timestamp=Date.now(),windowMs=15*60*1000,lockMs=15*60*1000;
+   if(attempt?.locked_until&&Date.parse(attempt.locked_until)>timestamp)return jsonError("Too many sign-in attempts. Try again after the temporary lock expires.",429);
    const user=await env.DB.prepare("SELECT id,name,email,role,workspace_id,password_hash,password_salt FROM users WHERE email=?").bind(email).first();
-   if(!user||!(await verifyPassword(password,user.password_salt,user.password_hash)))return jsonError("Invalid email or password.",401);
+   if(!user||!(await verifyPassword(password,user.password_salt,user.password_hash))){
+    const inWindow=attempt&&timestamp-Date.parse(attempt.window_started_at)<windowMs;
+    const failedCount=inWindow?Number(attempt.failed_count)+1:1;
+    const windowStarted=inWindow?attempt.window_started_at:new Date(timestamp).toISOString();
+    const lockedUntil=failedCount>=5?new Date(timestamp+lockMs).toISOString():null;
+    await env.DB.prepare("INSERT INTO auth_login_attempts(email,failed_count,window_started_at,locked_until,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(email) DO UPDATE SET failed_count=excluded.failed_count,window_started_at=excluded.window_started_at,locked_until=excluded.locked_until,updated_at=excluded.updated_at").bind(email,failedCount,windowStarted,lockedUntil,new Date(timestamp).toISOString()).run();
+    return jsonError(lockedUntil?"Too many sign-in attempts. Try again after the temporary lock expires.":"Invalid email or password.",lockedUntil?429:401);
+   }
+   await env.DB.prepare("DELETE FROM auth_login_attempts WHERE email=?").bind(email).run();
    return json({message:"Login successful",token:await signToken(user,env.JWT_SECRET),user:{id:user.id,name:user.name,email:user.email,role:user.role||"patient"}});
   }catch(e){console.error("Login error",e);return jsonError("Unable to sign in.",500);}
  }
