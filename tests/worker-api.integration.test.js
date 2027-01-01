@@ -11,7 +11,7 @@ const migrationFiles = [
   "0001_create_users.sql", "0002_documents_and_audit.sql",
   "0003_workspace_modules.sql", "0004_role_based_access.sql",
   "0005_patient_assignments.sql", "0006_document_access_grants.sql",
-  "0007_document_patient_scope.sql", "0008_security_intelligence.sql"
+  "0007_document_patient_scope.sql", "0008_security_intelligence.sql", "0009_auth_login_attempts.sql"
 ];
 const secret = "integration-test-secret-never-used-in-production";
 const stamp = "2026-12-31T12:00:00.000Z";
@@ -384,5 +384,54 @@ test("Administrator cannot revoke a grant belonging to another workspace", async
   const response = await call(f.env, f.users.admin, "/api/access-grants/grant-b/revoke", "POST");
   assert.equal(response.status, 404);
   assert.equal(f.raw.prepare("SELECT revoked_at FROM document_access_grants WHERE id='grant-b'").get().revoked_at, null);
+  f.raw.close();
+});
+
+async function loginCall(env,email,password) {
+  return worker.fetch(new Request("https://medishield.test/api/login", {
+    method:"POST", headers:{"content-type":"application/json"},
+    body:JSON.stringify({email,password})
+  }),env);
+}
+
+async function testPasswordHash(password) {
+  const salt=crypto.getRandomValues(new Uint8Array(16));
+  const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveBits"]);
+  const bits=new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",salt,iterations:100000,hash:"SHA-256"},key,256));
+  const encode=b=>Buffer.from(b).toString("base64url");
+  return {salt:encode(salt),hash:encode(bits)};
+}
+
+test("Login temporarily locks an email after five failed attempts and returns 429", async () => {
+  const f=await fixture(), password="Correct-Horse-Battery-7";
+  const stored=await testPasswordHash(password);
+  f.raw.prepare("UPDATE users SET password_hash=?,password_salt=? WHERE id=?").run(stored.hash,stored.salt,f.users.admin.id);
+  for(let i=0;i<4;i++) {
+    const response=await loginCall(f.env,f.users.admin.email,"incorrect-password");
+    assert.equal(response.status,401);
+  }
+  const fifth=await loginCall(f.env,f.users.admin.email,"incorrect-password");
+  assert.equal(fifth.status,429);
+  const correctWhileLocked=await loginCall(f.env,f.users.admin.email,password);
+  assert.equal(correctWhileLocked.status,429);
+  f.raw.close();
+});
+
+test("Successful login clears prior failed-attempt counter", async () => {
+  const f=await fixture(),password="Correct-Horse-Battery-7",stored=await testPasswordHash(password);
+  f.raw.prepare("UPDATE users SET password_hash=?,password_salt=? WHERE id=?").run(stored.hash,stored.salt,f.users.admin.id);
+  const bad=await loginCall(f.env,f.users.admin.email,"incorrect-password");
+  assert.equal(bad.status,401);
+  const good=await loginCall(f.env,f.users.admin.email,password);
+  assert.equal(good.status,200);
+  assert.equal(f.raw.prepare("SELECT email FROM auth_login_attempts WHERE email=?").get(f.users.admin.email),undefined);
+  f.raw.close();
+});
+
+test("Login throttling is case-insensitive for an email address", async () => {
+  const f=await fixture();
+  for(let i=0;i<5;i++) await loginCall(f.env,f.users.admin.email.toUpperCase(),"incorrect-password");
+  const response=await loginCall(f.env,f.users.admin.email.toLowerCase(),"incorrect-password");
+  assert.equal(response.status,429);
   f.raw.close();
 });
