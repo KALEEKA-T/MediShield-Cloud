@@ -514,7 +514,7 @@ test("Integrity verification queues recovery for a missing provider copy", async
 test("Administrator can manually requeue a dead replication job within the workspace", async () => {
   const f = await fixture();
   f.raw.prepare("INSERT INTO replication_jobs(id,workspace_id,document_id,target_provider,status,attempts,max_attempts,next_attempt_at,last_error,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
-    .run("job-retry","workspace-a","d0ca","aws","dead",6,6,stamp,"provider unavailable",stamp,stamp);
+    .run("a1111111-1111-4111-8111-111111111111","workspace-a","d0ca","aws","dead",6,6,stamp,"provider unavailable",stamp,stamp);
   const adminResponse = await call(f.env, f.users.admin, "/api/replication/jobs/job-retry/retry", "POST");
   assert.equal(adminResponse.status,200);
   const job = f.raw.prepare("SELECT status,attempts,last_error,completed_at FROM replication_jobs WHERE id='job-retry'").get();
