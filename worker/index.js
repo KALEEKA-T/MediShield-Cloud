@@ -164,6 +164,11 @@ async function handleApi(request,env,url){
   return json({message:"Security alert updated.",status});
  }
  if(path==="/api/storage/status"&&method==="GET"){const ready=storageReady(env);return json({providers:{aws:{configured:ready.aws,region:ready.aws?env.AWS_REGION:null,bucketConfigured:!!env.AWS_S3_BUCKET},azure:{configured:ready.azure,accountConfigured:!!env.AZURE_STORAGE_ACCOUNT,containerConfigured:!!env.AZURE_STORAGE_CONTAINER}},replicationMode:"dual-write"});}
+ if(path==="/api/replication/jobs"&&method==="GET"){
+  if(!isAdmin)return deny();
+  const rows=await env.DB.prepare("SELECT j.id,j.document_id,d.name AS document_name,j.target_provider,j.status,j.attempts,j.max_attempts,j.next_attempt_at,j.last_error,j.created_at,j.updated_at,j.completed_at FROM replication_jobs j JOIN documents d ON d.id=j.document_id WHERE j.workspace_id=? ORDER BY j.created_at DESC LIMIT 100").bind(claims.workspace_id).all();
+  return json({jobs:rows.results||[]});
+ }
  if(path==="/api/files"&&method==="GET"){let rows;if(isAdmin){rows=await env.DB.prepare("SELECT d.id,d.name,d.mime_type,d.size_bytes,d.replication_status,d.aws_status,d.azure_status,d.checksum_sha256,d.aws_verified_at,d.azure_verified_at,d.created_at,p.patient_ref,p.display_name AS patient_name FROM documents d LEFT JOIN patients p ON p.id=d.patient_id WHERE d.workspace_id=? AND d.deleted_at IS NULL ORDER BY d.created_at DESC").bind(claims.workspace_id).all();}else if(role==="patient"){rows=await env.DB.prepare("SELECT d.id,d.name,d.mime_type,d.size_bytes,d.replication_status,d.aws_status,d.azure_status,d.checksum_sha256,d.aws_verified_at,d.azure_verified_at,d.created_at,p.patient_ref,p.display_name AS patient_name FROM documents d JOIN patients p ON p.id=d.patient_id WHERE d.workspace_id=? AND d.deleted_at IS NULL AND lower(p.contact_email)=lower(?) ORDER BY d.created_at DESC").bind(claims.workspace_id,claims.email).all();}else{rows=await env.DB.prepare("SELECT DISTINCT d.id,d.name,d.mime_type,d.size_bytes,d.replication_status,d.aws_status,d.azure_status,d.checksum_sha256,d.aws_verified_at,d.azure_verified_at,d.created_at,p.patient_ref,p.display_name AS patient_name FROM documents d JOIN patients p ON p.id=d.patient_id JOIN patient_assignments pa ON pa.patient_id=d.patient_id AND pa.staff_user_id=? AND pa.status='active' LEFT JOIN document_access_grants g ON g.document_id=d.id AND g.grantee_user_id=? AND g.revoked_at IS NULL AND g.expires_at>? JOIN consents c ON c.patient_id=d.patient_id AND c.workspace_id=d.workspace_id AND c.status='active' AND (c.expires_at IS NULL OR c.expires_at>?) AND (g.id IS NULL OR c.purpose=g.purpose) WHERE d.workspace_id=? AND d.deleted_at IS NULL AND (d.user_id=? OR g.id IS NOT NULL) ORDER BY d.created_at DESC").bind(claims.sub,claims.sub,now(),now(),claims.workspace_id,claims.sub).all();}return json({files:rows.results||[]});}
  if(path==="/api/files/upload"&&method==="POST"){if(!["admin","doctor"].includes(role))return deny();
   const ready=storageReady(env);if(!ready.aws||!ready.azure)return jsonError("Both AWS S3 and Azure Blob credentials must be configured before replicated uploads.",503);
@@ -176,7 +181,9 @@ async function handleApi(request,env,url){
    const verify=async result=>{if(result.status!=="fulfilled"||!result.value?.ok)return false;return await sha256(new Uint8Array(await result.value.arrayBuffer()))===checksum;};
    const awsOk=await verify(awsRead),azureOk=await verify(azureRead),status=awsOk&&azureOk?"replicated":awsOk||azureOk?"partial":"failed",verifiedAt=now();
    await env.DB.prepare("INSERT INTO documents(id,user_id,patient_id,name,object_key,mime_type,size_bytes,replication_status,aws_status,azure_status,checksum_sha256,aws_verified_at,azure_verified_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(id,claims.sub,patientId,name,objectKey,mime,size,status,awsOk?"verified":awsPut?"mismatch":"failed",azureOk?"verified":azurePut?"mismatch":"failed",checksum,awsOk?verifiedAt:null,azureOk?verifiedAt:null,verifiedAt).run();
-   await audit(env,claims.sub,"upload",id,{name,size,mime,replicationStatus:status,checksumSha256:checksum,awsVerified:awsOk,azureVerified:azureOk});if(status==="failed")return jsonError("Neither provider returned a checksum-matching copy. Check provider state before retrying.",502);
+   await audit(env,claims.sub,"upload",id,{name,size,mime,replicationStatus:status,checksumSha256:checksum,awsVerified:awsOk,azureVerified:azureOk});
+   for(const [provider,verified] of [["aws",awsOk],["azure",azureOk]])if(!verified)await env.DB.prepare("INSERT INTO replication_jobs(id,workspace_id,document_id,target_provider,status,attempts,max_attempts,next_attempt_at,created_at,updated_at) VALUES(?,?,?,?,'pending',0,6,?,?,?) ON CONFLICT(document_id,target_provider) DO UPDATE SET status='pending',attempts=0,next_attempt_at=excluded.next_attempt_at,last_error=NULL,updated_at=excluded.updated_at,completed_at=NULL").bind(crypto.randomUUID(),claims.workspace_id,id,provider,now(),now(),now()).run();
+   if(status==="failed")return jsonError("Neither provider returned a checksum-matching copy. Recovery has been queued for both providers.",502);
    return json({id,name,size,mime,checksumSha256:checksum,replicationStatus:status,aws:awsOk?"verified":awsPut?"mismatch":"failed",azure:azureOk?"verified":azurePut?"mismatch":"failed"},status==="replicated"?201:207);
   }catch(e){console.error("Upload error",e);return jsonError("Upload could not be completed.",500);}
  }
@@ -295,4 +302,39 @@ async function handleApi(request,env,url){
  if(path.startsWith("/api/"))return jsonError("API route not found.",404);
  return null;
 }
-export default {async fetch(request,env){const url=new URL(request.url);try{const response=await handleApi(request,env,url);if(response)return response;}catch(e){console.error("Unhandled API error",e);return jsonError("Internal server error.",500);}return env.ASSETS.fetch(request);}};
+async function processReplicationQueue(env){
+ const t=now(),due=await env.DB.prepare("SELECT j.*,d.object_key,d.mime_type,d.checksum_sha256,d.aws_status,d.azure_status FROM replication_jobs j JOIN documents d ON d.id=j.document_id WHERE j.status='pending' AND j.next_attempt_at<=? AND d.deleted_at IS NULL ORDER BY j.next_attempt_at ASC LIMIT 10").bind(t).all();
+ for(const job of due.results||[]){
+  const claim=await env.DB.prepare("UPDATE replication_jobs SET status='processing',updated_at=? WHERE id=? AND status='pending'").bind(t,job.id).run();
+  if(!claim.meta.changes)continue;
+  try{
+   if(!job.checksum_sha256)throw Error("Missing SHA-256 baseline");
+   const ready=storageReady(env),sourceProvider=job.target_provider==="aws"?"azure":"aws";
+   const sourceReady=sourceProvider==="aws"?ready.aws:ready.azure;
+   if(!sourceReady)throw Error("Source provider credentials unavailable");
+   const source=sourceProvider==="aws"?await awsSign(env,"GET",job.object_key):await azureRequest(env,"GET",job.object_key);
+   if(!source.ok)throw Error("Source provider object unavailable");
+   const bytes=new Uint8Array(await source.arrayBuffer());
+   if(await sha256(bytes)!==job.checksum_sha256)throw Error("Source provider checksum mismatch");
+   const targetReady=job.target_provider==="aws"?ready.aws:ready.azure;
+   if(!targetReady)throw Error("Target provider credentials unavailable");
+   const put=job.target_provider==="aws"?await awsSign(env,"PUT",job.object_key,bytes,job.mime_type):await azureRequest(env,"PUT",job.object_key,bytes,job.mime_type);
+   if(!put.ok)throw Error("Target provider upload failed with HTTP "+put.status);
+   const read=job.target_provider==="aws"?await awsSign(env,"GET",job.object_key):await azureRequest(env,"GET",job.object_key);
+   if(!read.ok||await sha256(new Uint8Array(await read.arrayBuffer()))!==job.checksum_sha256)throw Error("Target provider read-back checksum mismatch");
+   const verifiedAt=now(),providerColumn=job.target_provider==="aws"?"aws":"azure";
+   await env.DB.prepare("UPDATE documents SET "+providerColumn+"_status='verified',"+providerColumn+"_verified_at=? WHERE id=?").bind(verifiedAt,job.document_id).run();
+   const doc=await env.DB.prepare("SELECT aws_status,azure_status FROM documents WHERE id=?").bind(job.document_id).first();
+   const replicated=["verified","stored"].includes(doc.aws_status)&&["verified","stored"].includes(doc.azure_status);
+   await env.DB.prepare("UPDATE documents SET replication_status=? WHERE id=?").bind(replicated?"replicated":"partial",job.document_id).run();
+   await env.DB.prepare("UPDATE replication_jobs SET status='completed',attempts=attempts+1,last_error=NULL,updated_at=?,completed_at=? WHERE id=?").bind(verifiedAt,verifiedAt,job.id).run();
+   await env.DB.prepare("INSERT INTO audit_events(user_id,action,document_id,details,created_at) SELECT user_id,'replication.retry.succeeded',id,?,? FROM documents WHERE id=?").bind(JSON.stringify({provider:job.target_provider,attempt:job.attempts+1,checksumSha256:job.checksum_sha256}),verifiedAt,job.document_id).run();
+  }catch(error){
+   const attempts=job.attempts+1,dead=attempts>=job.max_attempts,next=new Date(Date.now()+Math.min(60,5*Math.pow(2,job.attempts))*60*1000).toISOString(),message=String(error?.message||"Provider retry failed").slice(0,300);
+   await env.DB.prepare("UPDATE replication_jobs SET status=?,attempts=?,next_attempt_at=?,last_error=?,updated_at=? WHERE id=?").bind(dead?"dead":"pending",attempts,next,message,now(),job.id).run();
+   await env.DB.prepare("UPDATE documents SET replication_status='partial' WHERE id=?").bind(job.document_id).run();
+   await env.DB.prepare("INSERT INTO audit_events(user_id,action,document_id,details,created_at) SELECT user_id,'replication.retry.failed',id,?,? FROM documents WHERE id=?").bind(JSON.stringify({provider:job.target_provider,attempt:attempts,dead,lastError:message}),now(),job.document_id).run();
+  }
+ }
+}
+export default {async fetch(request,env){const url=new URL(request.url);try{const response=await handleApi(request,env,url);if(response)return response;}catch(e){console.error("Unhandled API error",e);return jsonError("Internal server error.",500);}return env.ASSETS.fetch(request);},async scheduled(controller,env,ctx){ctx.waitUntil(processReplicationQueue(env));}};
