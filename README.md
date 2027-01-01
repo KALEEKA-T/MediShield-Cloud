@@ -48,6 +48,7 @@ flowchart TD
 - `GET /api/security/overview` — administrator-only workspace events, detection alerts and counts.
 - `PATCH /api/security/alerts/:id` — administrator-only alert triage.
 - `POST /api/access-grants/:id/revoke` — administrator-only, workspace-scoped grant revocation; records an audit event and immediately removes the grant from subsequent authorization checks.
+- `GET /api/privacy-requests/:id/actions`, `POST /api/privacy-requests/:id/actions` — workspace-scoped case history; administrators can record identity-verification, evidence-review, owner-assignment, provider-check and case-note actions. These entries document triage only and do not execute data export, correction or deletion.
 
 Document listings are scoped by workspace and role: patients see matching patient records, staff see assigned-patient documents only when valid consent exists, and administrators can view workspace metadata. Staff downloads additionally require an active assignment, active unexpired consent and document ownership or a matching unexpired grant. Revoked or expired consent blocks staff downloads even if a grant remains active. Provider credentials stay in Worker secrets; never put them in frontend code or commit them.
 
@@ -69,7 +70,7 @@ The AWS identity should be limited to the one bucket and required object actions
 
 ## Database
 
-D1 migrations create identity, document/audit, healthcare workflow, role/assignment and expiring document-grant tables. The latest migrations include `0006_document_access_grants.sql`, `0007_document_patient_scope.sql`, `0008_security_intelligence.sql` and `0009_auth_login_attempts.sql`. GitHub Actions applies pending D1 migrations remotely before deploying the Worker.
+D1 migrations create identity, document/audit, healthcare workflow, role/assignment and expiring document-grant tables. The latest migrations include `0006_document_access_grants.sql`, `0007_document_patient_scope.sql`, `0008_security_intelligence.sql`, `0009_auth_login_attempts.sql` and `0010_privacy_request_actions.sql`. GitHub Actions applies pending D1 migrations remotely before deploying the Worker.
 
 ## Deployment
 
@@ -109,7 +110,7 @@ The prototype records selected application events and provides two deterministic
 - Patients: create, list, edit and archive administrative patient-directory records. Doctors and nurses see only assigned patients; patients see a matching contact-email record.
 - Access Requests: users can submit and cancel their own pending requests. The resource field must contain an existing document ID. Administrators can approve workspace requests; doctors can approve only requests linked to patients assigned to them. Approval creates an 8-hour grant for the requester to that exact document, and the document must belong to the same patient linked to the request. Administrators can revoke an active grant from the request list; revocation is workspace-scoped, audited and enforced by the download API.
 - Consent: administrators can record workspace consent grants with optional expiry. Patients can view consent linked to their patient record and revoke their own active consent; administrators can view and revoke workspace consent.
-- Privacy Requests: users can submit and cancel their own open requests. Administrators can review, complete or reject workspace requests; staff queues are limited to assigned patients.
+- Privacy Requests: users can submit and cancel their own open requests. Administrators can review, complete or reject workspace requests; staff queues are limited to assigned patients. Administrators can append case-history actions for identity verification, evidence review, owner assignment, provider checks and notes. The history is workspace-scoped and auditable; it does not perform the underlying access-copy, correction, deletion or portability operation.
 - The admin demo-seed action prepares four demo role accounts, two synthetic patient records, doctor/nurse assignments and example consent entries. The Command Center and patient portal are populated from workspace API data. The role controls are enforced in Worker API handlers as well as reflected in the frontend. These are prototype workflows and still require end-to-end tests against a disposable D1 database before release.
 - Dual-provider upload requires both AWS and Azure credentials. A partial provider result is recorded as partial; successful dual write is labelled replicated.
 - Existing MongoDB users/documents are not migrated. Existing users created in the old MongoDB system must register again.
