@@ -435,6 +435,24 @@ test("Patient department limits staff assignment and directory visibility", asyn
  f.raw.close();
 });
 
+test("Access-copy export is owner-scoped, audited and excludes provider object keys", async () => {
+ const f=await fixture(),requestId="cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+ f.raw.prepare("INSERT INTO privacy_requests(id,user_id,workspace_id,patient_id,request_type,description,status,requested_at,updated_at) VALUES(?,?,?,?,?,?, 'in_review',?,?)").run(requestId,f.users.patient.id,"workspace-a","patient-a","access_copy","Synthetic export request",stamp,stamp);
+ const owner=await call(f.env,f.users.patient,"/api/privacy-requests/"+requestId+"/export");
+ assert.equal(owner.status,200);
+ assert.match(owner.headers.get("content-disposition"),/attachment/);
+ const body=await owner.json();
+ assert.equal(body.schema,"medishield-privacy-export-v1");
+ assert.equal(body.patient.patient_ref,"A-001");
+ assert.equal(body.documents.length,1);
+ assert.equal(body.documents[0].id,"d0ca");
+ assert.equal(Object.hasOwn(body.documents[0],"object_key"),false);
+ const foreign=await call(f.env,f.users.otherAdmin,"/api/privacy-requests/"+requestId+"/export");
+ assert.equal(foreign.status,404);
+ assert.ok(f.raw.prepare("SELECT id FROM audit_events WHERE action='privacy_request.export.generated'").get());
+ f.raw.close();
+});
+
 test("Privacy requests require matching verified fulfilment evidence before completion", async () => {
  const f=await fixture();
  const requestId="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
