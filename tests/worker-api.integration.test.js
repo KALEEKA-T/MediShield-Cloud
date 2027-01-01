@@ -11,7 +11,7 @@ const migrationFiles = [
   "0001_create_users.sql", "0002_documents_and_audit.sql",
   "0003_workspace_modules.sql", "0004_role_based_access.sql",
   "0005_patient_assignments.sql", "0006_document_access_grants.sql",
-  "0007_document_patient_scope.sql", "0008_security_intelligence.sql", "0009_auth_login_attempts.sql", "0010_privacy_request_actions.sql", "0011_departments_and_staff.sql"
+  "0007_document_patient_scope.sql", "0008_security_intelligence.sql", "0009_auth_login_attempts.sql", "0010_privacy_request_actions.sql", "0011_departments_and_staff.sql", "0012_document_integrity.sql"
 ];
 const secret = "integration-test-secret-never-used-in-production";
 const stamp = "2026-12-31T12:00:00.000Z";
@@ -465,4 +465,33 @@ test("Login throttling is case-insensitive for an email address", async () => {
   const response=await loginCall(f.env,f.users.admin.email.toLowerCase(),"incorrect-password");
   assert.equal(response.status,429);
   f.raw.close();
+});
+
+
+test("Worker API verifies both provider copies against the stored SHA-256 checksum", async () => {
+  const f = await fixture();
+  const bytes = new TextEncoder().encode("synthetic integrity fixture");
+  const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map(x=>x.toString(16).padStart(2,"0")).join("");
+  f.raw.prepare("UPDATE documents SET checksum_sha256=? WHERE id='d0ca'").run(digest);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(bytes, { status: 200 });
+  try {
+    const env = { ...f.env, AWS_ACCESS_KEY_ID:"test-access-key", AWS_SECRET_ACCESS_KEY:"test-secret-key", AWS_REGION:"ap-south-2", AWS_S3_BUCKET:"synthetic-test-bucket", AZURE_STORAGE_ACCOUNT:"syntheticaccount", AZURE_STORAGE_KEY:btoa("synthetic-test-key"), AZURE_STORAGE_CONTAINER:"synthetic-container" };
+    const response = await call(env, f.users.admin, "/api/files/d0ca/verify", "POST");
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.replicationStatus, "replicated");
+    assert.equal(body.aws, "verified");
+    assert.equal(body.azure, "verified");
+    const row = f.raw.prepare("SELECT aws_status,azure_status,replication_status,checksum_sha256,aws_verified_at,azure_verified_at FROM documents WHERE id='d0ca'").get();
+    assert.equal(row.aws_status, "verified");
+    assert.equal(row.azure_status, "verified");
+    assert.equal(row.replication_status, "replicated");
+    assert.equal(row.checksum_sha256, digest);
+    assert.ok(row.aws_verified_at);
+    assert.ok(row.azure_verified_at);
+  } finally {
+    globalThis.fetch = originalFetch;
+    f.raw.close();
+  }
 });
