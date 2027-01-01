@@ -74,11 +74,11 @@ async function fixture() {
   raw.prepare("INSERT INTO access_requests(id,user_id,workspace_id,patient_id,requester,resource,purpose,status,requested_at) VALUES(?,?,?,?,?,?,?,?,?)")
     .run("request-a",doctor.id,"workspace-a","patient-a","Doctor A","d0ca","Treatment","approved",stamp);
   raw.prepare("INSERT INTO document_access_grants(id,document_id,grantee_user_id,granted_by,access_request_id,purpose,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?)")
-    .run("grant-a","d0ca",doctor.id,admin.id,"request-a","Treatment",stamp,"2027-01-01T00:00:00.000Z");
+    .run("grant-a","d0ca",doctor.id,admin.id,"request-a","Treatment",stamp,"2027-02-01T00:00:00.000Z");
   raw.prepare("INSERT INTO access_requests(id,user_id,workspace_id,patient_id,requester,resource,purpose,status,requested_at) VALUES(?,?,?,?,?,?,?,?,?)")
     .run("request-nurse",nurse.id,"workspace-a","patient-a","Nurse A","d0ca","Treatment","approved",stamp);
   raw.prepare("INSERT INTO document_access_grants(id,document_id,grantee_user_id,granted_by,access_request_id,purpose,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?)")
-    .run("grant-nurse","d0ca",nurse.id,admin.id,"request-nurse","Treatment",stamp,"2027-01-01T00:00:00.000Z");
+    .run("grant-nurse","d0ca",nurse.id,admin.id,"request-nurse","Treatment",stamp,"2027-02-01T00:00:00.000Z");
   const env = { DB: new D1Database(raw), JWT_SECRET: secret, ASSETS: { fetch: async () => new Response("asset") } };
   return { raw, env, users: { admin, doctor, nurse, patient, otherAdmin } };
 }
