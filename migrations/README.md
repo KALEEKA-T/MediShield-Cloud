@@ -9,3 +9,5 @@ npx wrangler d1 migrations apply medishield-db --remote
 ```
 
 The old MongoDB collection is not automatically imported. The former Express app stored bcryptjs password hashes; the Workers implementation uses PBKDF2 via Web Crypto. Existing users must re-register or complete a separately designed password-reset migration. Do not copy plaintext passwords or weaken the new password hashing to preserve legacy hashes.
+
+The authentication throttling table (`0009_auth_login_attempts.sql`) tracks failed sign-in attempts by normalized email. Five failures within a 15-minute window trigger a 15-minute temporary lockout; a successful sign-in clears the counter. This is an application-level control, not a substitute for edge-level rate limiting or MFA.
