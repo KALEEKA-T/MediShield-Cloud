@@ -164,6 +164,18 @@ async function handleApi(request,env,url){
   return json({message:"Security alert updated.",status});
  }
  if(path==="/api/storage/status"&&method==="GET"){const ready=storageReady(env);return json({providers:{aws:{configured:ready.aws,region:ready.aws?env.AWS_REGION:null,bucketConfigured:!!env.AWS_S3_BUCKET},azure:{configured:ready.azure,accountConfigured:!!env.AZURE_STORAGE_ACCOUNT,containerConfigured:!!env.AZURE_STORAGE_CONTAINER}},replicationMode:"dual-write"});}
+ const retryJobMatch=path.match(/^\/api\/replication\/jobs\/([a-f0-9-]+)\/retry$/i);
+ if(retryJobMatch&&method==="POST"){
+  if(!isAdmin)return deny();
+  const id=retryJobMatch[1],t=now();
+  const job=await env.DB.prepare("SELECT j.id,j.document_id,j.status FROM replication_jobs j JOIN documents d ON d.id=j.document_id WHERE j.id=? AND j.workspace_id=? AND d.deleted_at IS NULL").bind(id,claims.workspace_id).first();
+  if(!job)return jsonError("Replication job not found.",404);
+  if(job.status==="processing")return jsonError("This job is already processing.",409);
+  if(job.status==="completed")return jsonError("This job is already completed.",409);
+  await env.DB.prepare("UPDATE replication_jobs SET status='pending',attempts=0,next_attempt_at=?,last_error=NULL,updated_at=?,completed_at=NULL WHERE id=? AND workspace_id=?").bind(t,t,id,claims.workspace_id).run();
+  await audit(env,claims.sub,"replication.retry.manually_queued",job.document_id,{jobId:id});
+  return json({message:"Replication job queued for the next scheduled recovery run.",jobId:id,nextAttemptAt:t});
+ }
  if(path==="/api/replication/jobs"&&method==="GET"){
   if(!isAdmin)return deny();
   const rows=await env.DB.prepare("SELECT j.id,j.document_id,d.name AS document_name,j.target_provider,j.status,j.attempts,j.max_attempts,j.next_attempt_at,j.last_error,j.created_at,j.updated_at,j.completed_at FROM replication_jobs j JOIN documents d ON d.id=j.document_id WHERE j.workspace_id=? ORDER BY j.created_at DESC LIMIT 100").bind(claims.workspace_id).all();
