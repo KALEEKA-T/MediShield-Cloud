@@ -11,7 +11,7 @@ const migrationFiles = [
   "0001_create_users.sql", "0002_documents_and_audit.sql",
   "0003_workspace_modules.sql", "0004_role_based_access.sql",
   "0005_patient_assignments.sql", "0006_document_access_grants.sql",
-  "0007_document_patient_scope.sql", "0008_security_intelligence.sql", "0009_auth_login_attempts.sql", "0010_privacy_request_actions.sql", "0011_departments_and_staff.sql", "0012_document_integrity.sql"
+  "0007_document_patient_scope.sql", "0008_security_intelligence.sql", "0009_auth_login_attempts.sql", "0010_privacy_request_actions.sql", "0011_departments_and_staff.sql", "0012_document_integrity.sql", "0013_replication_jobs.sql"
 ];
 const secret = "integration-test-secret-never-used-in-production";
 const stamp = "2026-12-31T12:00:00.000Z";
@@ -467,6 +467,22 @@ test("Login throttling is case-insensitive for an email address", async () => {
   f.raw.close();
 });
 
+
+test("Replication job queue is workspace-scoped and administrator-only", async () => {
+  const f = await fixture();
+  f.raw.prepare("INSERT INTO replication_jobs(id,workspace_id,document_id,target_provider,status,attempts,max_attempts,next_attempt_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)")
+    .run("job-a","workspace-a","d0ca","aws","pending",0,6,stamp,stamp,stamp);
+  const adminResponse = await call(f.env, f.users.admin, "/api/replication/jobs", "GET");
+  assert.equal(adminResponse.status,200);
+  const adminBody = await adminResponse.json();
+  assert.equal(adminBody.jobs.length,1);
+  assert.equal(adminBody.jobs[0].target_provider,"aws");
+  const doctorResponse = await call(f.env, f.users.doctor, "/api/replication/jobs", "GET");
+  assert.equal(doctorResponse.status,403);
+  const otherResponse = await call(f.env, f.users.otherAdmin, "/api/replication/jobs", "GET");
+  assert.equal((await otherResponse.json()).jobs.length,0);
+  f.raw.close();
+});
 
 test("Worker API verifies both provider copies against the stored SHA-256 checksum", async () => {
   const f = await fixture();
