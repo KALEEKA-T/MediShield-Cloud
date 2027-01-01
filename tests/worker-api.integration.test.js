@@ -353,3 +353,36 @@ test("Security alert status updates are administrator-only and workspace-scoped"
  assert.equal(f.raw.prepare("SELECT status FROM security_alerts WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'").get().status,"resolved");
  f.raw.close();
 });
+
+
+test("Administrator can revoke a document access grant and the grant immediately stops authorizing staff access", async () => {
+  const f = await fixture();
+  const revoked = await call(f.env, f.users.admin, "/api/access-grants/grant-a/revoke", "POST");
+  assert.equal(revoked.status, 200);
+  assert.equal(f.raw.prepare("SELECT revoked_at FROM document_access_grants WHERE id='grant-a'").get().revoked_at !== null, true);
+  const denied = await call(f.env, f.users.doctor, "/api/files/d0ca");
+  assert.equal(denied.status, 403);
+  const audit = f.raw.prepare("SELECT action,document_id FROM audit_events WHERE user_id=? ORDER BY id DESC LIMIT 1").get(f.users.admin.id);
+  assert.equal(audit.action, "document_access_grant.revoked");
+  assert.equal(audit.document_id, "grant-a");
+  f.raw.close();
+});
+
+test("Non-admin users cannot revoke document access grants", async () => {
+  const f = await fixture();
+  const response = await call(f.env, f.users.doctor, "/api/access-grants/grant-a/revoke", "POST");
+  assert.equal(response.status, 403);
+  assert.equal(f.raw.prepare("SELECT revoked_at FROM document_access_grants WHERE id='grant-a'").get().revoked_at, null);
+  f.raw.close();
+});
+
+test("Administrator cannot revoke a grant belonging to another workspace", async () => {
+  const f = await fixture();
+  f.raw.prepare("INSERT INTO documents(id,user_id,workspace_id,patient_id,name,object_key,mime_type,size_bytes,replication_status,aws_status,azure_status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").run("d0cd",f.users.otherAdmin.id,"workspace-b","patient-b","foreign.pdf","b/d0cd","application/pdf",100,"replicated","stored","stored",stamp);
+  f.raw.prepare("INSERT INTO access_requests(id,user_id,workspace_id,patient_id,requester,resource,purpose,status,requested_at) VALUES(?,?,?,?,?,?,?,?,?)").run("request-b",f.users.otherAdmin.id,"workspace-b","patient-b","Other Admin","d0cd","Treatment","approved",stamp);
+  f.raw.prepare("INSERT INTO document_access_grants(id,document_id,grantee_user_id,granted_by,access_request_id,purpose,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?)").run("grant-b","d0cd",f.users.otherAdmin.id,f.users.otherAdmin.id,"request-b","Treatment",stamp,"2027-02-01T00:00:00.000Z");
+  const response = await call(f.env, f.users.admin, "/api/access-grants/grant-b/revoke", "POST");
+  assert.equal(response.status, 404);
+  assert.equal(f.raw.prepare("SELECT revoked_at FROM document_access_grants WHERE id='grant-b'").get().revoked_at, null);
+  f.raw.close();
+});
