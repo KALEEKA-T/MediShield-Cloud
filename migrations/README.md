@@ -25,3 +25,5 @@ The authentication throttling table (`0009_auth_login_attempts.sql`) tracks fail
 - Administrator recovery operations are exposed in the Cloud Vault queue panel. `POST /api/replication/jobs/:id/retry` resets a pending/dead job for the next scheduled execution; it does not run the provider copy inline.
 
 - `0014_patient_departments.sql` adds optional patient department membership and an index. A department assigned to a patient constrains staff visibility and document access to active assigned staff whose department matches. Existing patients with no department keep existing assignment-based behaviour.
+
+- `0015_privacy_fulfilment_evidence.sql` stores workspace-scoped privacy fulfilment outcomes, evidence references and administrator verification attestations. Completion requires a matching verified outcome for the request type.
