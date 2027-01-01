@@ -484,6 +484,33 @@ test("Replication job queue is workspace-scoped and administrator-only", async (
   f.raw.close();
 });
 
+test("Integrity verification queues recovery for a missing provider copy", async () => {
+  const f = await fixture();
+  const bytes = new TextEncoder().encode("synthetic integrity fixture");
+  const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map(x=>x.toString(16).padStart(2,"0")).join("");
+  f.raw.prepare("UPDATE documents SET checksum_sha256=? WHERE id='d0ca'").run(digest);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => String(url).includes("blob.core.windows.net")
+    ? new Response("missing", { status: 404 })
+    : new Response(bytes, { status: 200 });
+  try {
+    const env = { ...f.env, AWS_ACCESS_KEY_ID:"test-access-key", AWS_SECRET_ACCESS_KEY:"test-secret-key", AWS_REGION:"ap-south-2", AWS_S3_BUCKET:"synthetic-test-bucket", AZURE_STORAGE_ACCOUNT:"syntheticaccount", AZURE_STORAGE_KEY:btoa("synthetic-test-key"), AZURE_STORAGE_CONTAINER:"synthetic-container" };
+    const response = await call(env, f.users.admin, "/api/files/d0ca/verify", "POST");
+    assert.equal(response.status,207);
+    const body = await response.json();
+    assert.equal(body.aws,"verified");
+    assert.equal(body.azure,"failed_or_mismatch");
+    const job = f.raw.prepare("SELECT target_provider,status,attempts,max_attempts FROM replication_jobs WHERE document_id='d0ca'").get();
+    assert.equal(job.target_provider,"azure");
+    assert.equal(job.status,"pending");
+    assert.equal(job.attempts,0);
+    assert.equal(job.max_attempts,6);
+  } finally {
+    globalThis.fetch = originalFetch;
+    f.raw.close();
+  }
+});
+
 test("Worker API verifies both provider copies against the stored SHA-256 checksum", async () => {
   const f = await fixture();
   const bytes = new TextEncoder().encode("synthetic integrity fixture");
