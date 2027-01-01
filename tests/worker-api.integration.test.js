@@ -405,15 +405,15 @@ async function testPasswordHash(password) {
 
 test("Privacy request case actions are admin-only, workspace-scoped and visible to the request owner", async () => {
  const f=await fixture();
- f.raw.prepare("INSERT INTO privacy_requests(id,user_id,workspace_id,patient_id,request_type,description,status,requested_at,updated_at) VALUES(?,?,?,?,?,?, 'pending',?,?)").run("privacy-a",f.users.patient.id,"workspace-a","patient-a","access_copy","Synthetic access-copy request",stamp,stamp);
- const denied=await call(f.env,f.users.doctor,"/api/privacy-requests/privacy-a/actions","POST",{actionType:"identity_verified",note:"Reviewed demo identity evidence."});
+ f.raw.prepare("INSERT INTO privacy_requests(id,user_id,workspace_id,patient_id,request_type,description,status,requested_at,updated_at) VALUES(?,?,?,?,?,?, 'pending',?,?)").run("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",f.users.patient.id,"workspace-a","patient-a","access_copy","Synthetic access-copy request",stamp,stamp);
+ const denied=await call(f.env,f.users.doctor,"/api/privacy-requests/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/actions","POST",{actionType:"identity_verified",note:"Reviewed demo identity evidence."});
  assert.equal(denied.status,403);
- const created=await call(f.env,f.users.admin,"/api/privacy-requests/privacy-a/actions","POST",{actionType:"identity_verified",note:"Reviewed synthetic demo identity evidence."});
+ const created=await call(f.env,f.users.admin,"/api/privacy-requests/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/actions","POST",{actionType:"identity_verified",note:"Reviewed synthetic demo identity evidence."});
  assert.equal(created.status,201);
- const owner=await call(f.env,f.users.patient,"/api/privacy-requests/privacy-a/actions");
+ const owner=await call(f.env,f.users.patient,"/api/privacy-requests/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/actions");
  assert.equal(owner.status,200);
  assert.equal((await owner.json()).actions[0].action_type,"identity_verified");
- const foreign=await call(f.env,f.users.otherAdmin,"/api/privacy-requests/privacy-a/actions");
+ const foreign=await call(f.env,f.users.otherAdmin,"/api/privacy-requests/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/actions");
  assert.equal(foreign.status,404);
  f.raw.close();
 });
