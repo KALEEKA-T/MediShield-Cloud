@@ -11,7 +11,7 @@ const migrationFiles = [
   "0001_create_users.sql", "0002_documents_and_audit.sql",
   "0003_workspace_modules.sql", "0004_role_based_access.sql",
   "0005_patient_assignments.sql", "0006_document_access_grants.sql",
-  "0007_document_patient_scope.sql", "0008_security_intelligence.sql", "0009_auth_login_attempts.sql", "0010_privacy_request_actions.sql", "0011_departments_and_staff.sql", "0012_document_integrity.sql", "0013_replication_jobs.sql"
+  "0007_document_patient_scope.sql", "0008_security_intelligence.sql", "0009_auth_login_attempts.sql", "0010_privacy_request_actions.sql", "0011_departments_and_staff.sql", "0012_document_integrity.sql", "0013_replication_jobs.sql", "0014_patient_departments.sql"
 ];
 const secret = "integration-test-secret-never-used-in-production";
 const stamp = "2026-12-31T12:00:00.000Z";
@@ -418,6 +418,23 @@ test("Departments are workspace-scoped and only administrators can assign staff"
  assert.equal(foreign.status,404);
  f.raw.close();
 });
+test("Patient department limits staff assignment and directory visibility", async () => {
+ const f=await fixture();
+ const created=await call(f.env,f.users.admin,"/api/departments","POST",{name:"Cardiology",description:"Synthetic department"});
+ const department=(await created.json()).department;
+ const patientDept=await call(f.env,f.users.admin,"/api/patients/patient-a/department","PATCH",{departmentId:department.id});
+ assert.equal(patientDept.status,200);
+ const denied=await call(f.env,f.users.admin,"/api/patients/patient-a/assignments","POST",{staffUserId:f.users.doctor.id});
+ assert.equal(denied.status,403);
+ const staffDept=await call(f.env,f.users.admin,"/api/users/"+f.users.doctor.id+"/department","PATCH",{departmentId:department.id});
+ assert.equal(staffDept.status,200);
+ const allowed=await call(f.env,f.users.admin,"/api/patients/patient-a/assignments","POST",{staffUserId:f.users.doctor.id});
+ assert.equal(allowed.status,200);
+ const visible=await call(f.env,f.users.doctor,"/api/patients","GET");
+ assert.equal((await visible.json()).patients.length,1);
+ f.raw.close();
+});
+
 test("Privacy request case actions are admin-only, workspace-scoped and visible to the request owner", async () => {
  const f=await fixture();
  f.raw.prepare("INSERT INTO privacy_requests(id,user_id,workspace_id,patient_id,request_type,description,status,requested_at,updated_at) VALUES(?,?,?,?,?,?, 'pending',?,?)").run("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",f.users.patient.id,"workspace-a","patient-a","access_copy","Synthetic access-copy request",stamp,stamp);
