@@ -17,3 +17,5 @@ The authentication throttling table (`0009_auth_login_attempts.sql`) tracks fail
 - `0011_departments_and_staff.sql` adds workspace-scoped departments and an optional department assignment on staff/user accounts. Department membership is administrative metadata; patient assignments and existing document authorization remain independently enforced.
 
 - `0012_document_integrity.sql` adds a SHA-256 checksum and independent AWS/Azure verification timestamps to document metadata. Uploads now read back provider objects and compare checksums; administrators can re-check both stored copies with `POST /api/files/:id/verify`. This is object-level verification, not encryption-at-source or a retry queue.
+
+- The administrator-only `POST /api/files/:id/repair` route can rebuild a missing or mismatched provider copy from the other provider only when that source matches the stored SHA-256 checksum. The destination is read back and verified before the document is marked replicated. Repair is synchronous and manually initiated; no background retry queue or scheduled backoff is claimed.
