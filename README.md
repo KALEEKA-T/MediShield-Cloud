@@ -131,3 +131,8 @@ wrangler.toml    Worker and D1 configuration
 backend/         Legacy Express/MongoDB reference; not deployed
 docs/            Security and project documentation
 ```
+
+
+### Department-aware patient access
+
+Migration `0014_patient_departments.sql` adds an optional department to each patient record. Administrators can assign or clear a patient's department from the Patients directory. When a patient has a department, doctor/nurse patient listings, document listings, upload eligibility, document downloads, patient detail access and staff access-request visibility require an active assignment and matching staff department. Patients without a department retain the existing patient-assignment policy. Changing a staff member's department can therefore immediately remove access to patients in another department. This is an application-level authorization control, not a substitute for clinical policy review.
