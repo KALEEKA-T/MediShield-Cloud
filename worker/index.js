@@ -118,7 +118,7 @@ async function handleApi(request,env,url){
   if(!isAdmin)return deny();
   try{const b=await request.json(),name=clean(b.name,80),description=clean(b.description,240);if(!name)return jsonError("Department name is required.");const id=crypto.randomUUID(),t=now();await env.DB.prepare("INSERT INTO departments(id,workspace_id,name,description,status,created_at) VALUES(?,?,?,?, 'active', ?)").bind(id,claims.workspace_id,name,description,t).run();await audit(env,claims.sub,"department.created",id,{name});return json({department:{id,name,description,status:"active",created_at:t},message:"Department created."},201);}catch(e){if(String(e).includes("UNIQUE"))return jsonError("A department with that name already exists in this workspace.",409);console.error(e);return jsonError("Unable to create department.",500);}
  }
- const userDepartmentMatch=path.match(/^\\/api\\/users\\/(\\d+)\\/department$/);
+ const userDepartmentMatch=path.match(new RegExp("^/api/users/([0-9]+)/department$"));
  if(userDepartmentMatch&&method==="PATCH"){
   if(!isAdmin)return deny();
   try{const targetId=Number(userDepartmentMatch[1]),b=await request.json(),departmentId=clean(b.departmentId,60)||null;
