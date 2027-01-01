@@ -515,15 +515,15 @@ test("Administrator can manually requeue a dead replication job within the works
   const f = await fixture();
   f.raw.prepare("INSERT INTO replication_jobs(id,workspace_id,document_id,target_provider,status,attempts,max_attempts,next_attempt_at,last_error,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
     .run("a1111111-1111-4111-8111-111111111111","workspace-a","d0ca","aws","dead",6,6,stamp,"provider unavailable",stamp,stamp);
-  const adminResponse = await call(f.env, f.users.admin, "/api/replication/jobs/job-retry/retry", "POST");
+  const adminResponse = await call(f.env, f.users.admin, "/api/replication/jobs/a1111111-1111-4111-8111-111111111111/retry", "POST");
   assert.equal(adminResponse.status,200);
-  const job = f.raw.prepare("SELECT status,attempts,last_error,completed_at FROM replication_jobs WHERE id='job-retry'").get();
+  const job = f.raw.prepare("SELECT status,attempts,last_error,completed_at FROM replication_jobs WHERE id='a1111111-1111-4111-8111-111111111111'").get();
   assert.equal(job.status,"pending");
   assert.equal(job.attempts,0);
   assert.equal(job.last_error,null);
-  const doctorResponse = await call(f.env, f.users.doctor, "/api/replication/jobs/job-retry/retry", "POST");
+  const doctorResponse = await call(f.env, f.users.doctor, "/api/replication/jobs/a1111111-1111-4111-8111-111111111111/retry", "POST");
   assert.equal(doctorResponse.status,403);
-  const otherResponse = await call(f.env, f.users.otherAdmin, "/api/replication/jobs/job-retry/retry", "POST");
+  const otherResponse = await call(f.env, f.users.otherAdmin, "/api/replication/jobs/a1111111-1111-4111-8111-111111111111/retry", "POST");
   assert.equal(otherResponse.status,404);
   f.raw.close();
 });
