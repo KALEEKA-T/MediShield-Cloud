@@ -11,7 +11,7 @@ const migrationFiles = [
   "0001_create_users.sql", "0002_documents_and_audit.sql",
   "0003_workspace_modules.sql", "0004_role_based_access.sql",
   "0005_patient_assignments.sql", "0006_document_access_grants.sql",
-  "0007_document_patient_scope.sql", "0008_security_intelligence.sql", "0009_auth_login_attempts.sql", "0010_privacy_request_actions.sql", "0011_departments_and_staff.sql", "0012_document_integrity.sql", "0013_replication_jobs.sql", "0014_patient_departments.sql"
+  "0007_document_patient_scope.sql", "0008_security_intelligence.sql", "0009_auth_login_attempts.sql", "0010_privacy_request_actions.sql", "0011_departments_and_staff.sql", "0012_document_integrity.sql", "0013_replication_jobs.sql", "0014_patient_departments.sql", "0015_privacy_fulfilment_evidence.sql"
 ];
 const secret = "integration-test-secret-never-used-in-production";
 const stamp = "2026-12-31T12:00:00.000Z";
@@ -432,6 +432,25 @@ test("Patient department limits staff assignment and directory visibility", asyn
  assert.equal(allowed.status,200);
  const visible=await call(f.env,f.users.doctor,"/api/patients","GET");
  assert.equal((await visible.json()).patients.length,1);
+ f.raw.close();
+});
+
+test("Privacy requests require matching verified fulfilment evidence before completion", async () => {
+ const f=await fixture();
+ const requestId="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+ f.raw.prepare("INSERT INTO privacy_requests(id,user_id,workspace_id,patient_id,request_type,description,status,requested_at,updated_at) VALUES(?,?,?,?,?,?, 'in_review',?,?)").run(requestId,f.users.patient.id,"workspace-a","patient-a","access_copy","Synthetic access-copy request",stamp,stamp);
+ const premature=await call(f.env,f.users.admin,"/api/privacy-requests/"+requestId,{status:"completed",resolutionNote:"Attempted completion without evidence."});
+ assert.equal(premature.status,422);
+ const wrong=await call(f.env,f.users.admin,"/api/privacy-requests/"+requestId+"/fulfilment","POST",{action:"deletion_completed",evidenceReference:"CASE-123",note:"Wrong action for request.",verified:true});
+ assert.equal(wrong.status,422);
+ const unverified=await call(f.env,f.users.admin,"/api/privacy-requests/"+requestId+"/fulfilment","POST",{action:"access_copy_prepared",evidenceReference:"CASE-124",note:"Prepared synthetic export manifest.",verified:false});
+ assert.equal(unverified.status,201);
+ const stillBlocked=await call(f.env,f.users.admin,"/api/privacy-requests/"+requestId,{status:"completed",resolutionNote:"Not independently verified."});
+ assert.equal(stillBlocked.status,422);
+ const verified=await call(f.env,f.users.admin,"/api/privacy-requests/"+requestId+"/fulfilment","POST",{action:"access_copy_prepared",evidenceReference:"CASE-125",note:"Export evidence checked by administrator.",verified:true});
+ assert.equal(verified.status,201);
+ const completed=await call(f.env,f.users.admin,"/api/privacy-requests/"+requestId,{status:"completed",resolutionNote:"Verified fulfilment evidence recorded."});
+ assert.equal(completed.status,200);
  f.raw.close();
 });
 
