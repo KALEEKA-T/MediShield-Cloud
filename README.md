@@ -136,3 +136,8 @@ docs/            Security and project documentation
 ### Department-aware patient access
 
 Migration `0014_patient_departments.sql` adds an optional department to each patient record. Administrators can assign or clear a patient's department from the Patients directory. When a patient has a department, doctor/nurse patient listings, document listings, upload eligibility, document downloads, patient detail access and staff access-request visibility require an active assignment and matching staff department. Patients without a department retain the existing patient-assignment policy. Changing a staff member's department can therefore immediately remove access to patients in another department. This is an application-level authorization control, not a substitute for clinical policy review.
+
+
+### Privacy-request fulfilment evidence
+
+Migration `0015_privacy_fulfilment_evidence.sql` adds workspace-scoped evidence records for access-copy, correction, deletion and portability outcomes. Administrators record an internal evidence reference, outcome note and independent verification attestation through `POST /api/privacy-requests/:id/fulfilment`; owners can view the recorded evidence. A request cannot be marked completed until matching evidence is marked verified. This is an evidence-gated workflow, not an automated export, source-record correction, deletion, or provider-object erasure engine. Do not put patient data in evidence references or notes; use synthetic demo data only.
