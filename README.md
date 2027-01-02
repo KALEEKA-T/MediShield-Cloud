@@ -151,3 +151,8 @@ For open access-copy and portability requests, the request owner (or a workspace
 ### TOTP multi-factor authentication
 
 Migration `0016_mfa_totp.sql` adds per-account TOTP enrolment state. Authenticator secrets are encrypted at rest using AES-GCM with a key derived from the Worker JWT secret; set a high-entropy JWT secret and rotate it only with a planned re-enrolment strategy. Users can enrol from Security settings; successful enrolment requires a current six-digit code. Login for enabled accounts returns a short-lived MFA-pending challenge token, which is accepted only by `POST /api/login/mfa`; normal API routes reject pending tokens. TOTP accepts a one-step clock window. MFA disable requires password and current TOTP code. Recovery codes, email verification, account recovery and login UI challenge handling are still outstanding; do not enable MFA on accounts that require self-service recovery until those are delivered.
+
+
+### MFA recovery codes
+
+On successful TOTP enrolment, the API issues ten one-time recovery codes. Only SHA-256 hashes are stored in D1; plaintext codes are returned once to the enrolling user. The login challenge accepts either a TOTP code or an unused recovery code; recovery-code consumption is atomic and a used code cannot be replayed. Disabling MFA clears remaining recovery-code hashes. Users must store the codes securely before leaving the enrolment screen. This does not provide email-based account recovery or support-assisted identity proofing.
