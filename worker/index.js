@@ -18,9 +18,9 @@ async function verifyPassword(password,salt,expected){
  const result=await passwordHash(password,unb64u(salt)),a=unb64u(result.hash),b=unb64u(expected);
  if(a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=a[i]^b[i];return diff===0;
 }
-async function signToken(user,secret){
+async function signToken(user,secret,extra={}){
  const head=b64u(enc.encode(JSON.stringify({alg:"HS256",typ:"JWT"})));
- const now=Math.floor(Date.now()/1000),payload=b64u(enc.encode(JSON.stringify({sub:String(user.id),email:user.email,name:user.name,role:user.role||"patient",workspace_id:user.workspace_id||"demo",iat:now,exp:now+3600,iss:"medishield-cloud"})));
+ const now=Math.floor(Date.now()/1000),payload=b64u(enc.encode(JSON.stringify({sub:String(user.id),email:user.email,name:user.name,role:user.role||"patient",workspace_id:user.workspace_id||"demo",iat:now,exp:now+3600,iss:"medishield-cloud",...extra})));
  const key=await importHmac(enc.encode(secret)),sig=await hmac(key,head+"."+payload);
  return head+"."+payload+"."+b64u(sig);
 }
@@ -66,6 +66,13 @@ async function audit(env,userId,action,documentId,details={}){
 }
 const now=()=>new Date().toISOString();
 const clean=(v,max=500)=>String(v??"").trim().slice(0,max);
+
+function base32Encode(bytes){const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";let bits=0,value=0,out="";for(const byte of bytes){value=(value<<8)|byte;bits+=8;while(bits>=5){out+=alphabet[(value>>>(bits-5))&31];bits-=5;}}if(bits)out+=alphabet[(value<<(5-bits))&31];return out;}
+function base32Decode(input){const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";let bits=0,value=0,out=[];for(const ch of input.replace(/=+$/,"").toUpperCase()){const n=alphabet.indexOf(ch);if(n<0)throw Error("Invalid base32 secret");value=(value<<5)|n;bits+=5;if(bits>=8){out.push((value>>>(bits-8))&255);bits-=8;}}return new Uint8Array(out);}
+async function mfaKey(env){const digest=await crypto.subtle.digest("SHA-256",enc.encode(env.JWT_SECRET+"|medishield-mfa-encryption-v1"));return crypto.subtle.importKey("raw",digest,{name:"AES-GCM"},false,["encrypt","decrypt"]);}
+async function encryptMfaSecret(env,secret){const iv=crypto.getRandomValues(new Uint8Array(12)),key=await mfaKey(env),cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,enc.encode(secret));return {ciphertext:b64u(new Uint8Array(cipher)),iv:b64u(iv)};}
+async function decryptMfaSecret(env,row){const key=await mfaKey(env),plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64u(row.mfa_secret_iv)},key,unb64u(row.mfa_secret_ciphertext));return new TextDecoder().decode(plain);}
+async function verifyTotp(secret,code,at=Date.now()){if(!/^\\d{6}$/.test(String(code)))return false;const key=await crypto.subtle.importKey("raw",base32Decode(secret),{name:"HMAC",hash:"SHA-1"},false,["sign"]);for(let drift=-1;drift<=1;drift++){const counter=Math.floor(at/30000)+drift,buf=new ArrayBuffer(8),view=new DataView(buf);view.setUint32(4,counter);const h=new Uint8Array(await crypto.subtle.sign("HMAC",key,buf)),offset=h[19]&15,binary=((h[offset]&127)<<24)|(h[offset+1]<<16)|(h[offset+2]<<8)|h[offset+3];if(String(binary%1000000).padStart(6,"0")===String(code))return true;}return false;}
 async function handleApi(request,env,url){
  const method=request.method,path=url.pathname;
  if(path==="/api/health"&&method==="GET"){try{await env.DB.prepare("SELECT 1 AS ok").first();return json({ok:true,service:"medishield-api",database:"reachable"});}catch(e){console.error("Database health check failed",e);return json({ok:false,service:"medishield-api",database:"unavailable"},503);}}
@@ -82,7 +89,7 @@ async function handleApi(request,env,url){
    const attempt=await env.DB.prepare("SELECT failed_count,window_started_at,locked_until FROM auth_login_attempts WHERE email=?").bind(email).first();
    const timestamp=Date.now(),windowMs=15*60*1000,lockMs=15*60*1000;
    if(attempt?.locked_until&&Date.parse(attempt.locked_until)>timestamp)return jsonError("Too many sign-in attempts. Try again after the temporary lock expires.",429);
-   const user=await env.DB.prepare("SELECT id,name,email,role,workspace_id,password_hash,password_salt FROM users WHERE email=?").bind(email).first();
+   const user=await env.DB.prepare("SELECT id,name,email,role,workspace_id,password_hash,password_salt,mfa_enabled FROM users WHERE email=?").bind(email).first();
    if(!user||!(await verifyPassword(password,user.password_salt,user.password_hash))){
     const inWindow=attempt&&timestamp-Date.parse(attempt.window_started_at)<windowMs;
     const failedCount=inWindow?Number(attempt.failed_count)+1:1;
@@ -92,13 +99,43 @@ async function handleApi(request,env,url){
     return jsonError(lockedUntil?"Too many sign-in attempts. Try again after the temporary lock expires.":"Invalid email or password.",lockedUntil?429:401);
    }
    await env.DB.prepare("DELETE FROM auth_login_attempts WHERE email=?").bind(email).run();
+   if(user.mfa_enabled)return json({message:"Second factor required.",mfaRequired:true,challengeToken:await signToken(user,env.JWT_SECRET,{mfa_pending:true})},202);
    return json({message:"Login successful",token:await signToken(user,env.JWT_SECRET),user:{id:user.id,name:user.name,email:user.email,role:user.role||"patient"}});
   }catch(e){console.error("Login error",e);return jsonError("Unable to sign in.",500);}
  }
+
+ if(path==="/api/login/mfa"&&method==="POST"){
+  try{const b=await request.json(),pending=await authenticate(new Request(request.url,{headers:{authorization:"Bearer "+clean(b.challengeToken,3000)}}),env);if(!pending?.mfa_pending)return jsonError("A valid second-factor challenge is required.",401);
+   const user=await env.DB.prepare("SELECT id,name,email,role,workspace_id,mfa_enabled,mfa_secret_ciphertext,mfa_secret_iv FROM users WHERE id=?").bind(pending.sub).first();if(!user?.mfa_enabled||!user.mfa_secret_ciphertext)return jsonError("MFA is not enabled for this account.",401);
+   const secret=await decryptMfaSecret(env,user);if(!await verifyTotp(secret,b.code))return jsonError("Invalid authentication code.",401);
+   return json({message:"Login successful",token:await signToken(user,env.JWT_SECRET),user:{id:user.id,name:user.name,email:user.email,role:user.role||"patient"}});
+  }catch(e){console.error("MFA login failed",e);return jsonError("Unable to verify second factor.",401);}
+ }
  const claims=await authenticate(request,env);if(path.startsWith("/api/")&&!claims)return jsonError("Authentication required.",401);
+ if(claims?.mfa_pending&&!(path==="/api/login/mfa"&&method==="POST"))return jsonError("Complete the second-factor challenge before accessing the workspace.",401);
  if(claims){const actor=await env.DB.prepare("SELECT id,name,email,role,workspace_id,created_at FROM users WHERE id=?").bind(claims.sub).first();if(!actor)return jsonError("Account not found.",401);claims.role=actor.role;claims.workspace_id=actor.workspace_id||"demo";claims.email=actor.email;}
  const role=claims?.role||"patient",isAdmin=role==="admin",isStaff=isAdmin||role==="doctor"||role==="nurse";
  const deny=()=>jsonError("Your role does not have permission to perform this action.",403);
+
+ if(path==="/api/security/mfa/setup"&&method==="POST"){
+  const existing=await env.DB.prepare("SELECT mfa_enabled FROM users WHERE id=?").bind(claims.sub).first();if(existing?.mfa_enabled)return jsonError("MFA is already enabled.",409);
+  const secret=base32Encode(crypto.getRandomValues(new Uint8Array(20))),sealed=await encryptMfaSecret(env,secret);
+  await env.DB.prepare("UPDATE users SET mfa_secret_ciphertext=?,mfa_secret_iv=? WHERE id=?").bind(sealed.ciphertext,sealed.iv,claims.sub).run();
+  const actor=await env.DB.prepare("SELECT email FROM users WHERE id=?").bind(claims.sub).first(),issuer="MediShield";
+  return json({secret,otpauthUri:"otpauth://totp/"+encodeURIComponent(issuer+":"+actor.email)+"?secret="+secret+"&issuer="+issuer+"&algorithm=SHA1&digits=6&period=30",message:"Add this account to an authenticator app, then confirm with a current six-digit code."});
+ }
+ if(path==="/api/security/mfa/confirm"&&method==="POST"){
+  const row=await env.DB.prepare("SELECT mfa_secret_ciphertext,mfa_secret_iv,mfa_enabled FROM users WHERE id=?").bind(claims.sub).first();if(!row?.mfa_secret_ciphertext)return jsonError("Start MFA setup first.",409);if(row.mfa_enabled)return jsonError("MFA is already enabled.",409);
+  const secret=await decryptMfaSecret(env,row);if(!await verifyTotp(secret,(await request.json()).code))return jsonError("Invalid authentication code.",401);
+  await env.DB.prepare("UPDATE users SET mfa_enabled=1 WHERE id=?").bind(claims.sub).run();await audit(env,claims.sub,"security.mfa.enabled",null,{method:"totp"});return json({message:"MFA enabled successfully."});
+ }
+ if(path==="/api/security/mfa/status"&&method==="GET"){const row=await env.DB.prepare("SELECT mfa_enabled FROM users WHERE id=?").bind(claims.sub).first();return json({enabled:!!row?.mfa_enabled,method:row?.mfa_enabled?"totp":null});}
+ if(path==="/api/security/mfa/disable"&&method==="POST"){
+  const row=await env.DB.prepare("SELECT password_hash,password_salt,mfa_enabled,mfa_secret_ciphertext,mfa_secret_iv FROM users WHERE id=?").bind(claims.sub).first(),b=await request.json();if(!row?.mfa_enabled)return jsonError("MFA is not enabled.",409);
+  if(!await verifyPassword(String(b.password||""),row.password_salt,row.password_hash))return jsonError("Password verification failed.",401);
+  if(!await verifyTotp(await decryptMfaSecret(env,row),b.code))return jsonError("Authentication code is invalid.",401);
+  await env.DB.prepare("UPDATE users SET mfa_enabled=0,mfa_secret_ciphertext=NULL,mfa_secret_iv=NULL WHERE id=?").bind(claims.sub).run();await audit(env,claims.sub,"security.mfa.disabled",null,{});return json({message:"MFA disabled."});
+ }
  if(path==="/api/me"&&method==="GET"){const user=await env.DB.prepare("SELECT id,name,email,role,workspace_id,created_at FROM users WHERE id=?").bind(claims.sub).first();return user?json({user}):jsonError("User not found.",404);}
 
  if(path==="/api/users/demo-seed"&&method==="POST"){if(!isAdmin)return deny();try{const demos=[{name:"Dr. Demo",email:"doctor.demo@medishield.test",role:"doctor"},{name:"Nurse Demo",email:"nurse.demo@medishield.test",role:"nurse"},{name:"Patient Demo One",email:"patient1.demo@medishield.test",role:"patient"},{name:"Patient Demo Two",email:"patient2.demo@medishield.test",role:"patient"}],created=[];for(const item of demos){const exists=await env.DB.prepare("SELECT id FROM users WHERE email=? AND workspace_id=?").bind(item.email,claims.workspace_id).first();if(exists){created.push({email:item.email,role:item.role,created:false});continue;}const password="Demo-"+b64u(crypto.getRandomValues(new Uint8Array(12)))+"!9",result=await passwordHash(password);await env.DB.prepare("INSERT INTO users(name,email,password_hash,password_salt,role,workspace_id,created_at) VALUES(?,?,?,?,?,?,?)").bind(item.name,item.email,result.hash,result.salt,item.role,claims.workspace_id,now()).run();created.push({name:item.name,email:item.email,role:item.role,password,created:true});await audit(env,claims.sub,"demo.user_created",null,{email:item.email,role:item.role});}
