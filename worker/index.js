@@ -18,6 +18,26 @@ async function verifyPassword(password,salt,expected){
  const result=await passwordHash(password,unb64u(salt)),a=unb64u(result.hash),b=unb64u(expected);
  if(a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=a[i]^b[i];return diff===0;
 }
+
+async function actionTokenHash(token){return b64u(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(token))));}
+async function sendAccountEmail(env,to,subject,html){
+ if(!env.RESEND_API_KEY||!env.EMAIL_FROM)return false;
+ const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{authorization:"Bearer "+env.RESEND_API_KEY,"content-type":"application/json"},body:JSON.stringify({from:env.EMAIL_FROM,to:[to],subject,html})});
+ if(!response.ok){console.error("Account email provider rejected message",response.status);return false;}return true;
+}
+async function issueAccountToken(env,user,purpose){
+ const raw=b64u(crypto.getRandomValues(new Uint8Array(32))),hash=await actionTokenHash(raw),created=now(),expires=new Date(Date.now()+30*60*1000).toISOString();
+ await env.DB.prepare("UPDATE account_action_tokens SET used_at=? WHERE user_id=? AND purpose=? AND used_at IS NULL").bind(created,user.id,purpose).run();
+ await env.DB.prepare("INSERT INTO account_action_tokens(id,user_id,token_hash,purpose,expires_at,created_at) VALUES(?,?,?,?,?,?)").bind(crypto.randomUUID(),user.id,hash,purpose,expires,created).run();
+ return raw;
+}
+async function consumeAccountToken(env,raw,purpose){
+ if(typeof raw!=="string"||raw.length<40||raw.length>100)return null;
+ const hash=await actionTokenHash(raw),row=await env.DB.prepare("SELECT id,user_id,expires_at FROM account_action_tokens WHERE token_hash=? AND purpose=? AND used_at IS NULL").bind(hash,purpose).first();
+ if(!row||Date.parse(row.expires_at)<=Date.now())return null;
+ const result=await env.DB.prepare("UPDATE account_action_tokens SET used_at=? WHERE id=? AND used_at IS NULL").bind(now(),row.id).run();
+ return result.meta.changes===1?row:null;
+}
 async function signToken(user,secret,extra={}){
  const head=b64u(enc.encode(JSON.stringify({alg:"HS256",typ:"JWT"})));
  const now=Math.floor(Date.now()/1000),payload=b64u(enc.encode(JSON.stringify({sub:String(user.id),email:user.email,name:user.name,role:user.role||"patient",workspace_id:user.workspace_id||"demo",iat:now,exp:now+3600,iss:"medishield-cloud",...extra})));
@@ -82,16 +102,29 @@ async function handleApi(request,env,url){
   try{const body=await request.json(),name=clean(body.name,80),email=clean(body.email,254).toLowerCase(),password=String(body.password||"");
    if(!name||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||password.length<10||password.length>128)return jsonError("Provide a name, valid email and password of 10–128 characters.");
    const existing=await env.DB.prepare("SELECT id FROM users WHERE email=?").bind(email).first();if(existing)return jsonError("An account with this email already exists.",409);
-   const {salt,hash}=await passwordHash(password);const result=await env.DB.prepare("INSERT INTO users(name,email,password_hash,password_salt,created_at) VALUES(?,?,?,?,?)").bind(name,email,hash,salt,now()).run();
-   return json({message:"Account created. You can now sign in.",userId:result.meta.last_row_id},201);
+   const {salt,hash}=await passwordHash(password);const result=await env.DB.prepare("INSERT INTO users(name,email,password_hash,password_salt,created_at,email_verified) VALUES(?,?,?,?,?,0)").bind(name,email,hash,salt,now()).run();const user={id:result.meta.last_row_id,email};const actionToken=await issueAccountToken(env,user,"verify_email"),link=(env.APP_BASE_URL||"https://medishield-cloud.kaleekatiwari05.workers.dev")+"/?verify="+encodeURIComponent(actionToken);const sent=await sendAccountEmail(env,email,"Verify your MediShield email",`+"`"+`<p>Verify your email to activate your MediShield account:</p><p><a href="${"${link}"}">Verify email</a></p><p>This link expires in 30 minutes.</p>`+"`"+`);
+   return json({message:sent?"Account created. Check your email to verify the address before signing in.":"Account created, but email delivery is not configured or failed. Ask the administrator to configure RESEND_API_KEY and EMAIL_FROM, then request a new verification email.",userId:user.id,emailVerificationSent:sent},201);
   }catch(e){console.error("Registration error",e);return jsonError("Unable to create account.",500);}
+ }
+
+ if(path==="/api/account/verify-email"&&method==="POST"){
+  try{const b=await request.json(),row=await consumeAccountToken(env,b.token,"verify_email");if(!row)return jsonError("Verification link is invalid, expired or already used.",400);await env.DB.prepare("UPDATE users SET email_verified=1 WHERE id=?").bind(row.user_id).run();await audit(env,row.user_id,"account.email_verified",null,{});return json({message:"Email verified. You can now sign in."});}catch(e){console.error("Email verification failed",e);return jsonError("Unable to verify email.",500);}
+ }
+ if(path==="/api/account/resend-verification"&&method==="POST"){
+  try{const b=await request.json(),email=clean(b.email,254).toLowerCase(),user=await env.DB.prepare("SELECT id,email,email_verified FROM users WHERE email=?").bind(email).first();if(user&&!user.email_verified){const token=await issueAccountToken(env,user,"verify_email"),link=(env.APP_BASE_URL||"https://medishield-cloud.kaleekatiwari05.workers.dev")+"/?verify="+encodeURIComponent(token);await sendAccountEmail(env,user.email,"Verify your MediShield email",`<p><a href="${link}">Verify email</a></p><p>This link expires in 30 minutes.</p>`);}return json({message:"If the account needs verification, a new link will be sent when email delivery is configured."});}catch(e){console.error("Resend verification failed",e);return jsonError("Unable to process request.",500);}
+ }
+ if(path==="/api/account/forgot-password"&&method==="POST"){
+  try{const b=await request.json(),email=clean(b.email,254).toLowerCase(),user=await env.DB.prepare("SELECT id,email FROM users WHERE email=? AND email_verified=1").bind(email).first();if(user){const token=await issueAccountToken(env,user,"reset_password"),link=(env.APP_BASE_URL||"https://medishield-cloud.kaleekatiwari05.workers.dev")+"/?reset="+encodeURIComponent(token);await sendAccountEmail(env,user.email,"Reset your MediShield password",`<p>Use this one-time link to reset your password:</p><p><a href="${link}">Reset password</a></p><p>This link expires in 30 minutes. If you did not request this, ignore this email.</p>`);}return json({message:"If a verified account matches that address, password reset instructions will be sent when email delivery is configured."});}catch(e){console.error("Password recovery request failed",e);return jsonError("Unable to process request.",500);}
+ }
+ if(path==="/api/account/reset-password"&&method==="POST"){
+  try{const b=await request.json(),password=String(b.password||"");if(password.length<10||password.length>128)return jsonError("Password must be 10–128 characters.");const row=await consumeAccountToken(env,b.token,"reset_password");if(!row)return jsonError("Reset link is invalid, expired or already used.",400);const result=await passwordHash(password);await env.DB.prepare("UPDATE users SET password_hash=?,password_salt=? WHERE id=?").bind(result.hash,result.salt,row.user_id).run();await env.DB.prepare("DELETE FROM auth_login_attempts WHERE email=(SELECT email FROM users WHERE id=?)").bind(row.user_id).run();await audit(env,row.user_id,"account.password_reset",null,{});return json({message:"Password reset. Sign in with your new password."});}catch(e){console.error("Password reset failed",e);return jsonError("Unable to reset password.",500);}
  }
  if(path==="/api/login"&&method==="POST"){
   try{const body=await request.json(),email=clean(body.email,254).toLowerCase(),password=String(body.password||"");if(!email||!password)return jsonError("Email and password are required.");
    const attempt=await env.DB.prepare("SELECT failed_count,window_started_at,locked_until FROM auth_login_attempts WHERE email=?").bind(email).first();
    const timestamp=Date.now(),windowMs=15*60*1000,lockMs=15*60*1000;
    if(attempt?.locked_until&&Date.parse(attempt.locked_until)>timestamp)return jsonError("Too many sign-in attempts. Try again after the temporary lock expires.",429);
-   const user=await env.DB.prepare("SELECT id,name,email,role,workspace_id,password_hash,password_salt,mfa_enabled FROM users WHERE email=?").bind(email).first();
+   const user=await env.DB.prepare("SELECT id,name,email,role,workspace_id,password_hash,password_salt,mfa_enabled,email_verified FROM users WHERE email=?").bind(email).first();
    if(!user||!(await verifyPassword(password,user.password_salt,user.password_hash))){
     const inWindow=attempt&&timestamp-Date.parse(attempt.window_started_at)<windowMs;
     const failedCount=inWindow?Number(attempt.failed_count)+1:1;
@@ -101,6 +134,7 @@ async function handleApi(request,env,url){
     return jsonError(lockedUntil?"Too many sign-in attempts. Try again after the temporary lock expires.":"Invalid email or password.",lockedUntil?429:401);
    }
    await env.DB.prepare("DELETE FROM auth_login_attempts WHERE email=?").bind(email).run();
+   if(!user.email_verified)return jsonError("Please verify your email before signing in. Request a new verification email if needed.",403);
    if(user.mfa_enabled)return json({message:"Second factor required.",mfaRequired:true,challengeToken:await signToken(user,env.JWT_SECRET,{mfa_pending:true})},202);
    return json({message:"Login successful",token:await signToken(user,env.JWT_SECRET),user:{id:user.id,name:user.name,email:user.email,role:user.role||"patient"}});
   }catch(e){console.error("Login error",e);return jsonError("Unable to sign in.",500);}
