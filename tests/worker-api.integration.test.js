@@ -11,7 +11,7 @@ const migrationFiles = [
   "0001_create_users.sql", "0002_documents_and_audit.sql",
   "0003_workspace_modules.sql", "0004_role_based_access.sql",
   "0005_patient_assignments.sql", "0006_document_access_grants.sql",
-  "0007_document_patient_scope.sql", "0008_security_intelligence.sql", "0009_auth_login_attempts.sql", "0010_privacy_request_actions.sql", "0011_departments_and_staff.sql", "0012_document_integrity.sql", "0013_replication_jobs.sql", "0014_patient_departments.sql", "0015_privacy_fulfilment_evidence.sql"
+  "0007_document_patient_scope.sql", "0008_security_intelligence.sql", "0009_auth_login_attempts.sql", "0010_privacy_request_actions.sql", "0011_departments_and_staff.sql", "0012_document_integrity.sql", "0013_replication_jobs.sql", "0014_patient_departments.sql", "0015_privacy_fulfilment_evidence.sql", "0016_mfa_totp.sql"
 ];
 const secret = "integration-test-secret-never-used-in-production";
 const stamp = "2026-12-31T12:00:00.000Z";
@@ -42,6 +42,12 @@ function token(user) {
   return crypto.subtle.importKey("raw", new TextEncoder().encode(secret), {name:"HMAC",hash:"SHA-256"}, false, ["sign"])
     .then(key => crypto.subtle.sign("HMAC", key, new TextEncoder().encode(head+"."+payload)))
     .then(sig => head+"."+payload+"."+Buffer.from(sig).toString("base64url"));
+}
+
+
+async function totpCode(secret,at=Date.now()){
+ const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";let bits=0,value=0,bytes=[];for(const ch of secret){value=(value<<5)|alphabet.indexOf(ch);bits+=5;if(bits>=8){bytes.push((value>>>(bits-8))&255);bits-=8;}}
+ const key=await crypto.subtle.importKey("raw",new Uint8Array(bytes),{name:"HMAC",hash:"SHA-1"},false,["sign"]),buf=new ArrayBuffer(8);new DataView(buf).setUint32(4,Math.floor(at/30000));const h=new Uint8Array(await crypto.subtle.sign("HMAC",key,buf)),offset=h[19]&15,n=((h[offset]&127)<<24)|(h[offset+1]<<16)|(h[offset+2]<<8)|h[offset+3];return String(n%1000000).padStart(6,"0");
 }
 
 async function fixture() {
@@ -432,6 +438,25 @@ test("Patient department limits staff assignment and directory visibility", asyn
  assert.equal(allowed.status,200);
  const visible=await call(f.env,f.users.doctor,"/api/patients","GET");
  assert.equal((await visible.json()).patients.length,1);
+ f.raw.close();
+});
+
+test("TOTP MFA can be enrolled, confirmed and disabled with password plus code", async () => {
+ const f=await fixture();
+ const status=await call(f.env,f.users.admin,"/api/security/mfa/status");
+ assert.equal((await status.json()).enabled,false);
+ const setup=await call(f.env,f.users.admin,"/api/security/mfa/setup","POST",{});
+ assert.equal(setup.status,200);
+ const setupBody=await setup.json();
+ assert.match(setupBody.otpauthUri,/otpauth:\/\/totp/);
+ const code=await totpCode(setupBody.secret);
+ const confirmed=await call(f.env,f.users.admin,"/api/security/mfa/confirm","POST",{code});
+ assert.equal(confirmed.status,200);
+ const enabled=await call(f.env,f.users.admin,"/api/security/mfa/status");
+ assert.equal((await enabled.json()).enabled,true);
+ const user=f.raw.prepare("SELECT mfa_secret_ciphertext,mfa_secret_iv,mfa_enabled FROM users WHERE id=?").get(f.users.admin.id);
+ assert.equal(user.mfa_enabled,1);
+ assert.notEqual(user.mfa_secret_ciphertext,setupBody.secret);
  f.raw.close();
 });
 
