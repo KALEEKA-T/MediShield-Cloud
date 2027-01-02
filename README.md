@@ -146,3 +146,8 @@ Migration `0015_privacy_fulfilment_evidence.sql` adds workspace-scoped evidence 
 ### Privacy access-copy / portability export
 
 For open access-copy and portability requests, the request owner (or a workspace administrator) can download a workspace-scoped JSON export through `GET /api/privacy-requests/:id/export`. It includes the linked patient administrative record, consent metadata, access-request history and document metadata, and emits an audit event. It intentionally excludes provider object keys and binary file contents; document contents remain available only through the authenticated Cloud Vault download flow. This is a structured prototype export, not a certified statutory portability package.
+
+
+### TOTP multi-factor authentication
+
+Migration `0016_mfa_totp.sql` adds per-account TOTP enrolment state. Authenticator secrets are encrypted at rest using AES-GCM with a key derived from the Worker JWT secret; set a high-entropy JWT secret and rotate it only with a planned re-enrolment strategy. Users can enrol from Security settings; successful enrolment requires a current six-digit code. Login for enabled accounts returns a short-lived MFA-pending challenge token, which is accepted only by `POST /api/login/mfa`; normal API routes reject pending tokens. TOTP accepts a one-step clock window. MFA disable requires password and current TOTP code. Recovery codes, email verification, account recovery and login UI challenge handling are still outstanding; do not enable MFA on accounts that require self-service recovery until those are delivered.
