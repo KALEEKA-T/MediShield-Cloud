@@ -72,6 +72,8 @@ function base32Decode(input){const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";l
 async function mfaKey(env){const digest=await crypto.subtle.digest("SHA-256",enc.encode(env.JWT_SECRET+"|medishield-mfa-encryption-v1"));return crypto.subtle.importKey("raw",digest,{name:"AES-GCM"},false,["encrypt","decrypt"]);}
 async function encryptMfaSecret(env,secret){const iv=crypto.getRandomValues(new Uint8Array(12)),key=await mfaKey(env),cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,enc.encode(secret));return {ciphertext:b64u(new Uint8Array(cipher)),iv:b64u(iv)};}
 async function decryptMfaSecret(env,row){const key=await mfaKey(env),plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64u(row.mfa_secret_iv)},key,unb64u(row.mfa_secret_ciphertext));return new TextDecoder().decode(plain);}
+async function recoveryCodeHash(code){const digest=await crypto.subtle.digest("SHA-256",enc.encode(String(code).replace(/-/g,"").toUpperCase()));return b64u(new Uint8Array(digest));}
+function generateRecoveryCode(){const bytes=crypto.getRandomValues(new Uint8Array(8));const raw=Array.from(bytes,x=>x.toString(16).padStart(2,"0")).join("").toUpperCase();return raw.slice(0,8)+"-"+raw.slice(8);}
 async function verifyTotp(secret,code,at=Date.now()){if(!/^\d{6}$/.test(String(code)))return false;const key=await crypto.subtle.importKey("raw",base32Decode(secret),{name:"HMAC",hash:"SHA-1"},false,["sign"]);for(let drift=-1;drift<=1;drift++){const counter=Math.floor(at/30000)+drift,buf=new ArrayBuffer(8),view=new DataView(buf);view.setUint32(4,counter);const h=new Uint8Array(await crypto.subtle.sign("HMAC",key,buf)),offset=h[19]&15,binary=((h[offset]&127)<<24)|(h[offset+1]<<16)|(h[offset+2]<<8)|h[offset+3];if(String(binary%1000000).padStart(6,"0")===String(code))return true;}return false;}
 async function handleApi(request,env,url){
  const method=request.method,path=url.pathname;
@@ -107,7 +109,7 @@ async function handleApi(request,env,url){
  if(path==="/api/login/mfa"&&method==="POST"){
   try{const b=await request.json(),pending=await authenticate(new Request(request.url,{headers:{authorization:"Bearer "+clean(b.challengeToken,3000)}}),env);if(!pending?.mfa_pending)return jsonError("A valid second-factor challenge is required.",401);
    const user=await env.DB.prepare("SELECT id,name,email,role,workspace_id,mfa_enabled,mfa_secret_ciphertext,mfa_secret_iv FROM users WHERE id=?").bind(pending.sub).first();if(!user?.mfa_enabled||!user.mfa_secret_ciphertext)return jsonError("MFA is not enabled for this account.",401);
-   const secret=await decryptMfaSecret(env,user);if(!await verifyTotp(secret,b.code))return jsonError("Invalid authentication code.",401);
+   const secret=await decryptMfaSecret(env,user);let accepted=await verifyTotp(secret,b.code);if(!accepted&&typeof b.code==="string"&&/^[A-F0-9]{16}-[A-F0-9]{16}$/i.test(b.code)){const hash=await recoveryCodeHash(b.code),row=await env.DB.prepare("SELECT id FROM mfa_recovery_codes WHERE user_id=? AND code_hash=? AND used_at IS NULL").bind(user.id,hash).first();if(row){const used=await env.DB.prepare("UPDATE mfa_recovery_codes SET used_at=? WHERE id=? AND used_at IS NULL").bind(now(),row.id).run();accepted=used.meta.changes===1;}}if(!accepted)return jsonError("Invalid or already-used authentication code.",401);
    return json({message:"Login successful",token:await signToken(user,env.JWT_SECRET),user:{id:user.id,name:user.name,email:user.email,role:user.role||"patient"}});
   }catch(e){console.error("MFA login failed",e);return jsonError("Unable to verify second factor.",401);}
  }
@@ -127,14 +129,14 @@ async function handleApi(request,env,url){
  if(path==="/api/security/mfa/confirm"&&method==="POST"){
   const row=await env.DB.prepare("SELECT mfa_secret_ciphertext,mfa_secret_iv,mfa_enabled FROM users WHERE id=?").bind(claims.sub).first();if(!row?.mfa_secret_ciphertext)return jsonError("Start MFA setup first.",409);if(row.mfa_enabled)return jsonError("MFA is already enabled.",409);
   const secret=await decryptMfaSecret(env,row);if(!await verifyTotp(secret,(await request.json()).code))return jsonError("Invalid authentication code.",401);
-  await env.DB.prepare("UPDATE users SET mfa_enabled=1 WHERE id=?").bind(claims.sub).run();await audit(env,claims.sub,"security.mfa.enabled",null,{method:"totp"});return json({message:"MFA enabled successfully."});
+  await env.DB.prepare("UPDATE users SET mfa_enabled=1 WHERE id=?").bind(claims.sub).run();const recoveryCodes=Array.from({length:10},generateRecoveryCode);for(const code of recoveryCodes){await env.DB.prepare("INSERT INTO mfa_recovery_codes(id,user_id,code_hash,created_at) VALUES(?,?,?,?)").bind(crypto.randomUUID(),claims.sub,await recoveryCodeHash(code),now()).run();}await audit(env,claims.sub,"security.mfa.enabled",null,{method:"totp",recoveryCodesIssued:recoveryCodes.length});return json({message:"MFA enabled successfully. Save these recovery codes now; they will not be shown again.",recoveryCodes});
  }
  if(path==="/api/security/mfa/status"&&method==="GET"){const row=await env.DB.prepare("SELECT mfa_enabled FROM users WHERE id=?").bind(claims.sub).first();return json({enabled:!!row?.mfa_enabled,method:row?.mfa_enabled?"totp":null});}
  if(path==="/api/security/mfa/disable"&&method==="POST"){
   const row=await env.DB.prepare("SELECT password_hash,password_salt,mfa_enabled,mfa_secret_ciphertext,mfa_secret_iv FROM users WHERE id=?").bind(claims.sub).first(),b=await request.json();if(!row?.mfa_enabled)return jsonError("MFA is not enabled.",409);
   if(!await verifyPassword(String(b.password||""),row.password_salt,row.password_hash))return jsonError("Password verification failed.",401);
   if(!await verifyTotp(await decryptMfaSecret(env,row),b.code))return jsonError("Authentication code is invalid.",401);
-  await env.DB.prepare("UPDATE users SET mfa_enabled=0,mfa_secret_ciphertext=NULL,mfa_secret_iv=NULL WHERE id=?").bind(claims.sub).run();await audit(env,claims.sub,"security.mfa.disabled",null,{});return json({message:"MFA disabled."});
+  await env.DB.prepare("UPDATE users SET mfa_enabled=0,mfa_secret_ciphertext=NULL,mfa_secret_iv=NULL WHERE id=?").bind(claims.sub).run();await env.DB.prepare("DELETE FROM mfa_recovery_codes WHERE user_id=?").bind(claims.sub).run();await audit(env,claims.sub,"security.mfa.disabled",null,{});return json({message:"MFA disabled."});
  }
  if(path==="/api/me"&&method==="GET"){const user=await env.DB.prepare("SELECT id,name,email,role,workspace_id,created_at FROM users WHERE id=?").bind(claims.sub).first();return user?json({user}):jsonError("User not found.",404);}
 
