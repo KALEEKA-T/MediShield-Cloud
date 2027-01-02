@@ -11,7 +11,7 @@ const migrationFiles = [
   "0001_create_users.sql", "0002_documents_and_audit.sql",
   "0003_workspace_modules.sql", "0004_role_based_access.sql",
   "0005_patient_assignments.sql", "0006_document_access_grants.sql",
-  "0007_document_patient_scope.sql", "0008_security_intelligence.sql", "0009_auth_login_attempts.sql", "0010_privacy_request_actions.sql", "0011_departments_and_staff.sql", "0012_document_integrity.sql", "0013_replication_jobs.sql", "0014_patient_departments.sql", "0015_privacy_fulfilment_evidence.sql", "0016_mfa_totp.sql", "0017_account_recovery_email.sql"
+  "0007_document_patient_scope.sql", "0008_security_intelligence.sql", "0009_auth_login_attempts.sql", "0010_privacy_request_actions.sql", "0011_departments_and_staff.sql", "0012_document_integrity.sql", "0013_replication_jobs.sql", "0014_patient_departments.sql", "0015_privacy_fulfilment_evidence.sql", "0016_mfa_totp.sql", "0017_account_recovery_email.sql", "0018_document_versions.sql"
 ];
 const secret = "integration-test-secret-never-used-in-production";
 const stamp = "2026-12-31T12:00:00.000Z";
