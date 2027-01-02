@@ -29,3 +29,5 @@ The authentication throttling table (`0009_auth_login_attempts.sql`) tracks fail
 - `0015_privacy_fulfilment_evidence.sql` stores workspace-scoped privacy fulfilment outcomes, evidence references and administrator verification attestations. Completion requires a matching verified outcome for the request type.
 
 - `0016_mfa_totp.sql` adds encrypted TOTP MFA state and recovery-code storage schema. TOTP secrets are AES-GCM encrypted at rest using a key derived from the Worker JWT secret.
+
+- `0017_account_recovery_email.sql` adds email verification state and hashed, expiring, one-time verification/password-reset tokens.
