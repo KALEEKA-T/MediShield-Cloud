@@ -156,3 +156,8 @@ Migration `0016_mfa_totp.sql` adds per-account TOTP enrolment state. Authenticat
 ### MFA recovery codes
 
 On successful TOTP enrolment, the API issues ten one-time recovery codes. Only SHA-256 hashes are stored in D1; plaintext codes are returned once to the enrolling user. The login challenge accepts either a TOTP code or an unused recovery code; recovery-code consumption is atomic and a used code cannot be replayed. Disabling MFA clears remaining recovery-code hashes. Users must store the codes securely before leaving the enrolment screen. This does not provide email-based account recovery or support-assisted identity proofing.
+
+
+### Email verification and account recovery
+
+Migration `0017_account_recovery_email.sql` adds one-time action tokens and email verification state. New registrations require email verification before login; existing accounts remain verified during migration. Verification and password-reset tokens are stored only as SHA-256 hashes, expire after 30 minutes, and are single-use. Password reset requires a verified account, replaces the password hash/salt, clears login lockout state and records an audit event. Email delivery uses Resend when Worker secrets `RESEND_API_KEY` and `EMAIL_FROM` are configured; set `APP_BASE_URL` to the public application origin. Without those secrets, the API returns generic messaging and does not expose the token. Configure provider secrets with Wrangler secrets; never commit them. Provider delivery and domain verification must be tested before treating email verification or recovery as operational.
