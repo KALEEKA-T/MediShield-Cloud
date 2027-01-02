@@ -31,3 +31,5 @@ The authentication throttling table (`0009_auth_login_attempts.sql`) tracks fail
 - `0016_mfa_totp.sql` adds encrypted TOTP MFA state and recovery-code storage schema. TOTP secrets are AES-GCM encrypted at rest using a key derived from the Worker JWT secret.
 
 - `0017_account_recovery_email.sql` adds email verification state and hashed, expiring, one-time verification/password-reset tokens.
+
+- `0018_document_versions.sql` records immutable per-document version metadata and SHA-256/provider verification status. New uploads create version 1; subsequent version uploads append a version record.
