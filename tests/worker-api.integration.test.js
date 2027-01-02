@@ -31,13 +31,13 @@ class D1Database {
   prepare(sql) { return new D1Statement(this.db, sql); }
 }
 
-function token(user) {
+function token(user, extra={}) {
   const encode = value => Buffer.from(value).toString("base64url");
   const head = encode(JSON.stringify({ alg: "HS256", typ: "JWT" }));
   const payload = encode(JSON.stringify({
     sub: String(user.id), email: user.email, name: user.name, role: user.role,
     workspace_id: user.workspace_id, iat: Math.floor(Date.now()/1000),
-    exp: Math.floor(Date.now()/1000)+3600, iss: "medishield-cloud"
+    exp: Math.floor(Date.now()/1000)+3600, iss: "medishield-cloud", ...extra
   }));
   return crypto.subtle.importKey("raw", new TextEncoder().encode(secret), {name:"HMAC",hash:"SHA-256"}, false, ["sign"])
     .then(key => crypto.subtle.sign("HMAC", key, new TextEncoder().encode(head+"."+payload)))
@@ -457,6 +457,13 @@ test("TOTP MFA can be enrolled, confirmed and disabled with password plus code",
  const user=f.raw.prepare("SELECT mfa_secret_ciphertext,mfa_secret_iv,mfa_enabled FROM users WHERE id=?").get(f.users.admin.id);
  assert.equal(user.mfa_enabled,1);
  assert.notEqual(user.mfa_secret_ciphertext,setupBody.secret);
+ const confirmBody=await confirmed.json();
+ assert.equal(confirmBody.recoveryCodes.length,10);
+ const pending=await token(f.users.admin,{mfa_pending:true});
+ const login=await worker.fetch(new Request("https://medishield.test/api/login/mfa",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({challengeToken:pending,code:confirmBody.recoveryCodes[0]})}),f.env);
+ assert.equal(login.status,200);
+ const reused=await worker.fetch(new Request("https://medishield.test/api/login/mfa",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({challengeToken:pending,code:confirmBody.recoveryCodes[0]})}),f.env);
+ assert.equal(reused.status,401);
  f.raw.close();
 });
 
