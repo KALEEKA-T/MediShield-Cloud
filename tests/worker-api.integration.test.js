@@ -11,7 +11,7 @@ const migrationFiles = [
   "0001_create_users.sql", "0002_documents_and_audit.sql",
   "0003_workspace_modules.sql", "0004_role_based_access.sql",
   "0005_patient_assignments.sql", "0006_document_access_grants.sql",
-  "0007_document_patient_scope.sql", "0008_security_intelligence.sql", "0009_auth_login_attempts.sql", "0010_privacy_request_actions.sql", "0011_departments_and_staff.sql", "0012_document_integrity.sql", "0013_replication_jobs.sql", "0014_patient_departments.sql", "0015_privacy_fulfilment_evidence.sql", "0016_mfa_totp.sql"
+  "0007_document_patient_scope.sql", "0008_security_intelligence.sql", "0009_auth_login_attempts.sql", "0010_privacy_request_actions.sql", "0011_departments_and_staff.sql", "0012_document_integrity.sql", "0013_replication_jobs.sql", "0014_patient_departments.sql", "0015_privacy_fulfilment_evidence.sql", "0016_mfa_totp.sql", "0017_account_recovery_email.sql"
 ];
 const secret = "integration-test-secret-never-used-in-production";
 const stamp = "2026-12-31T12:00:00.000Z";
@@ -438,6 +438,30 @@ test("Patient department limits staff assignment and directory visibility", asyn
  assert.equal(allowed.status,200);
  const visible=await call(f.env,f.users.doctor,"/api/patients","GET");
  assert.equal((await visible.json()).patients.length,1);
+ f.raw.close();
+});
+
+test("Email verification tokens are one-time and password reset changes credentials", async () => {
+ const f=await fixture();
+ const reg=await worker.fetch(new Request("https://medishield.test/api/register",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name:"New User",email:"new.user@test.invalid",password:"StrongPassword123!"})}),f.env);
+ assert.equal(reg.status,201);
+ const user=f.raw.prepare("SELECT id,email_verified FROM users WHERE email=?").get("new.user@test.invalid");
+ assert.equal(user.email_verified,0);
+ const token="verification-token-for-test-012345678901234567890";
+ const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token));
+ const encoded=Buffer.from(hash).toString("base64url");
+ f.raw.prepare("INSERT INTO account_action_tokens(id,user_id,token_hash,purpose,expires_at,created_at) VALUES(?,?,?,?,?,?)").run("verify-token",user.id,encoded,"verify_email",new Date(Date.now()+60000).toISOString(),stamp);
+ const verify=await worker.fetch(new Request("https://medishield.test/api/account/verify-email",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token})}),f.env);
+ assert.equal(verify.status,200);
+ const again=await worker.fetch(new Request("https://medishield.test/api/account/verify-email",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token})}),f.env);
+ assert.equal(again.status,400);
+ const resetToken="password-reset-token-test-012345678901234567890";
+ const resetHash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(resetToken));
+ f.raw.prepare("INSERT INTO account_action_tokens(id,user_id,token_hash,purpose,expires_at,created_at) VALUES(?,?,?,?,?,?)").run("reset-token",user.id,Buffer.from(resetHash).toString("base64url"),"reset_password",new Date(Date.now()+60000).toISOString(),stamp);
+ const reset=await worker.fetch(new Request("https://medishield.test/api/account/reset-password",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token:resetToken,password:"NewStrongPassword123!"})}),f.env);
+ assert.equal(reset.status,200);
+ const updated=f.raw.prepare("SELECT password_hash,password_salt FROM users WHERE id=?").get(user.id);
+ assert.equal(await (async()=>{const key=await crypto.subtle.importKey("raw",new TextEncoder().encode("NewStrongPassword123!"),"PBKDF2",false,["deriveBits"]);const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:Buffer.from(updated.password_salt,"base64url"),iterations:100000,hash:"SHA-256"},key,256);return Buffer.from(bits).toString("base64url")===updated.password_hash;})(),true);
  f.raw.close();
 });
 
